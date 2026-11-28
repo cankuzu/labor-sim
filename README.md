@@ -25,13 +25,13 @@ Five model conditions: Llama-3.1-8B base/instruct, Mistral-7B v0.2 base/instruct
   from Pew than their base models (Jensen-Shannon distance +0.014 Llama, +0.115 Mistral), feel more positive
   about AI at work, but are more pessimistic about job opportunities, and they exaggerate differences between
   education and industry groups 1.6–5.7 times.
-- **Experiment 2 (simulation).** In the CPS, young workers in the most exposed occupations did not lose ground
-  between 2022Q4 and 2025 (difference-in-differences change +0.05 points). The LLM runs range from −24 to
+- **Experiment 2 (simulation).** In the CPS, young workers in the most exposed occupations lost only a little
+  ground between 2022Q4 and 2025 (difference-in-differences change −1.5 points, Anthropic exposure quintiles). The LLM runs range from −24 to
   +54 points and employment falls in every LLM condition (to 0.30–0.84) while the CPS stays near 0.96. In both
   families the instruct model ends lower than its base model in all three seeds, delays more and prefers
   experienced workers more often.
-- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +16 points on its own, which
-  is a property of the engine. The Random Forest predicts 2022–2025 occupation employment change only slightly
+- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +16 points on its own with the
+  Anthropic measure (+0.6 with AIOE), which is a property of the engine and the exposure ranking. The Random Forest predicts 2022–2025 occupation employment change only slightly
   better than the median (MAE 0.114 vs 0.121).
 
 ## Quick start (no GPU needed)
@@ -106,7 +106,8 @@ variable (for example the Drive folder with the Colab runs).
 | O*NET | task lists | CC BY 4.0 |
 
 `data/raw/` and `data/processed/` are not committed. Pew and IPUMS files must be downloaded by each user;
-`scripts/build_targets.py` builds the CPS and Indeed target tables from them.
+`scripts/build_targets.py` builds the CPS target tables (one per exposure measure) and the Indeed table from them.
+A run is only compared with CPS targets built from the same exposure measure.
 
 ## Status of the inputs
 
