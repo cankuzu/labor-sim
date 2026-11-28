@@ -244,3 +244,17 @@ def test_indeed_sector_exposure_uses_employment_weights():
                                     "indeed_job_postings_index": 100.0}) for s in sm["sector"]])
     t = indeed_targets(post, sm, occ, "anthropic").drop_duplicates("display_name").set_index("display_name")
     assert abs(t.loc["Management", "sector_exposure"] - 0.65) < 1e-9   # weighted by emp_2025, not emp_change
+
+
+def test_cps_summary_refuses_other_or_unknown_exposure(tmp_path):
+    import pandas as pd
+    from labor_sim.sim.compare import cps_summary
+    rows = [{"quarter": q, "age_group": a, "quintile": k, "employment_rate": 0.9, "n": 100}
+            for q in ("2022Q4", "2025Q1") for a in ("22-25", "26+") for k in range(1, 6)]
+    unlabelled = tmp_path / "ipums_targets.csv"
+    pd.DataFrame(rows).to_csv(unlabelled, index=False)
+    labelled = tmp_path / "ipums_targets_anthropic.csv"
+    pd.DataFrame(rows).assign(exposure="anthropic").to_csv(labelled, index=False)
+    assert cps_summary(unlabelled, "anthropic") is None      # measure unknown: not comparable
+    assert cps_summary(labelled, "eloundou") is None         # other measure: not comparable
+    assert cps_summary(labelled, "anthropic")["exposure"] == "anthropic"

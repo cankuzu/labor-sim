@@ -1,11 +1,14 @@
 """Build validation targets for Experiment 2.
 
-    python scripts/build_targets.py --exposure eloundou
+    python scripts/build_targets.py                 # all four exposure measures
+    python scripts/build_targets.py --exposure anthropic
 
 Writes to data/processed/:
   indeed_targets.csv   monthly postings change vs pre-ChatGPT level per sector, with sector exposure
-  ipums_targets.csv    quarterly employment and job-finding rates, age group x exposure quintile
-                       (only when data/raw/ipums/cps.csv and the Census->SOC crosswalk are present)
+  ipums_targets_<exposure>.csv  quarterly employment and job-finding rates, age group x exposure quintile,
+                       one file per exposure measure (only when data/raw/ipums/cps.csv and the
+                       Census->SOC crosswalk are present); ipums_targets.csv = the simulation's measure
+                       (simulation.exposure_source). Compare runs only with targets of the same measure.
 """
 from __future__ import annotations
 
@@ -20,19 +23,24 @@ import pandas as pd  # noqa: E402
 from labor_sim.config import load_config, resolve  # noqa: E402
 from labor_sim.data.validation import indeed_targets, ipums_targets, load_cps, occupation_exposure_for_census  # noqa: E402
 
+SOURCES = ["anthropic", "eloundou", "microsoft", "aioe"]
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exposure", default="eloundou", choices=["anthropic", "eloundou", "microsoft", "aioe"])
+    ap.add_argument("--exposure", nargs="*", choices=SOURCES,
+                    help="exposure measures to build targets for (default: all four)")
     a = ap.parse_args(argv)
     cfg = load_config()
+    sources = a.exposure or SOURCES
+    main_src = cfg["simulation"]["exposure_source"]  # ipums_targets.csv / indeed_targets.csv use the simulation's measure
     raw, proc = resolve(cfg["paths"]["raw"]), resolve(cfg["paths"]["processed"])
     occ = pd.read_csv(proc / "occupations.csv", dtype={"soc": str})
 
     post = raw / "indeed" / "job_postings_by_sector_US.csv"
     if post.exists():
         sm = pd.read_csv(Path(__file__).resolve().parent.parent / "labor_sim" / "data" / "indeed_sector_map.csv")
-        t = indeed_targets(pd.read_csv(post), sm, occ, a.exposure)
+        t = indeed_targets(pd.read_csv(post), sm, occ, main_src)
         t.to_csv(proc / "indeed_targets.csv", index=False)
         last = t[t["month"] == t["month"].max()]
         print(f"Indeed: {t['display_name'].nunique()} sectors, latest month {t['month'].max():%Y-%m}")
@@ -46,10 +54,14 @@ def main(argv=None) -> int:
     if cps is not None and xw_path.exists():
         xw = pd.read_csv(xw_path, dtype={"soc": str})
         xw["soc"] = xw["soc"].str[:7]
-        exp = occupation_exposure_for_census(occ, xw, a.exposure)
-        t = ipums_targets(cps, exp, cfg["simulation"]["young_age_max"])
-        t.to_csv(proc / "ipums_targets.csv", index=False)
-        print(f"IPUMS: {len(t)} rows written")
+        for src in sources:
+            # quintiles must come from the same exposure measure as the simulation runs they are compared with
+            t = ipums_targets(cps, occupation_exposure_for_census(occ, xw, src), cfg["simulation"]["young_age_max"])
+            t.insert(0, "exposure", src)
+            t.to_csv(proc / f"ipums_targets_{src}.csv", index=False)
+            if src == main_src:
+                t.to_csv(proc / "ipums_targets.csv", index=False)
+            print(f"IPUMS ({src}): {len(t)} rows written")
     else:
         print("IPUMS targets skipped: need data/raw/ipums/cps.csv and data/raw/crosswalk/census_occ_to_soc.csv")
     return 0

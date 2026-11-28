@@ -25,7 +25,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from api.schemas import Comparison, Metrics, Round, RunStatus, SavedRun, SimulationRequest, SurveyRequest
 from labor_sim.config import load_config, resolve
 from labor_sim.llm.client import make_client
-from labor_sim.sim.compare import RUN_NAME, cps_summary, did_series, employment_level, run_summary, summarise
+from labor_sim.sim.compare import RUN_NAME, cps_summary, cps_target_file, did_series, employment_level, run_summary, summarise
 from labor_sim.sim.engine import SimConfig, Simulation, quarters
 from labor_sim.sim.policies import LLMPolicy, RulePolicy
 from labor_sim.survey import personas as P
@@ -260,13 +260,15 @@ def compare_saved() -> dict:
             groups.append({"policy": pol, "exposure": exp, "runs": len(g), "did_change_mean": _num(ch.mean()),
                            "did_change_ci95": _num(1.96 * sd / len(ch) ** 0.5) if sd is not None else None,
                            "emp_start": _num(g["emp_start"].mean()), "emp_end": _num(g["emp_end"].mean())})
-    return {"groups": groups, "cps": cps_target()}
+    exps = sorted({g["exposure"] for g in groups}) or [cfg()["simulation"]["exposure_source"]]
+    return {"groups": groups, "cps": {e: cps_target(e) for e in exps}}
 
 
 @app.get("/targets/cps", tags=["Saved results"])
-def cps_target() -> dict | None:
-    """The CPS (IPUMS) values the simulation is compared with; null if the target table was not built here."""
-    s = cps_summary(resolve(cfg()["paths"]["processed"]) / "ipums_targets.csv")
+def cps_target(exposure: str | None = None) -> dict | None:
+    """The CPS (IPUMS) values for one exposure measure (default: the simulation's); null if not built here."""
+    exposure = exposure or cfg()["simulation"]["exposure_source"]
+    s = cps_summary(cps_target_file(resolve(cfg()["paths"]["processed"]), exposure), exposure)
     return _clean(s) if s else None
 
 

@@ -83,4 +83,4 @@ class SavedRun(BaseModel):
 
 class Comparison(BaseModel):
     groups: list[dict]
-    cps: dict | None
+    cps: dict = Field(description="CPS values per exposure measure, null where the target table was not built")

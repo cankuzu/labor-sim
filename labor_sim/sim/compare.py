@@ -54,13 +54,27 @@ def run_summary(folder: Path) -> dict | None:
             "emp_start": float(lvl.iloc[0]), "emp_end": float(lvl.iloc[-1])} | summarise(did_series(m))
 
 
-def cps_summary(targets: Path) -> dict | None:
-    """The same DiD for the IPUMS CPS target table (data/processed/ipums_targets.csv)."""
+def cps_target_file(processed: Path, exposure: str | None = None) -> Path:
+    """data/processed/ipums_targets_<exposure>.csv, falling back to ipums_targets.csv (the simulation's measure)."""
+    processed = Path(processed)
+    if exposure and (processed / f"ipums_targets_{exposure}.csv").exists():
+        return processed / f"ipums_targets_{exposure}.csv"
+    return processed / "ipums_targets.csv"
+
+
+def cps_summary(targets: Path, exposure: str | None = None) -> dict | None:
+    """The same DiD for the IPUMS CPS target table. A table with an 'exposure' column that differs from the
+    requested measure, or that does not say which measure it used, is not used: quintiles from another
+    measure are not comparable (a run on Anthropic quintiles against Eloundou quintiles gave +0.05 instead
+    of -1.5 points)."""
     if not Path(targets).exists():
         return None
     t = pd.read_csv(targets)
+    if exposure and ("exposure" not in t or t["exposure"].iloc[0] != exposure):
+        return None   # a table without its measure (built before Nov 2026) may use other quintiles
     t = t[t["quarter"] >= START]
     lvl = t.assign(e=t["employment_rate"] * t["n"]).groupby("quarter")[["e", "n"]].sum()
     lvl = lvl["e"] / lvl["n"]
-    return {"source": "IPUMS CPS", "emp_start": float(lvl.iloc[0]), "emp_end": float(lvl.iloc[-1])} | \
+    src = t["exposure"].iloc[0] if "exposure" in t else None
+    return {"source": "IPUMS CPS", "exposure": src, "emp_start": float(lvl.iloc[0]), "emp_end": float(lvl.iloc[-1])} | \
         summarise(did_series(t, q="quintile"))
