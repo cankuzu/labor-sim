@@ -18,5 +18,5 @@ def occ() -> pd.DataFrame:
         mg = majors[i % len(majors)]
         e = rng.random()
         rows.append({"soc": f"{mg}-{1000 + i:04d}", "title": f"Occupation {i}", "emp_2022": int(rng.integers(1e4, 5e5)),
-                     "exposure_eloundou": e, "pctl_eloundou": e, "automation_share": rng.uniform(0.2, 0.7)})
+                     "exposure_eloundou": e, "pctl_eloundou": e, "pctl_anthropic": e, "automation_share": rng.uniform(0.2, 0.7)})
     return pd.DataFrame(rows)

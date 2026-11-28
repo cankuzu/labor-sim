@@ -18,7 +18,7 @@ class SurveyRequest(BaseModel):
 class SimulationRequest(BaseModel):
     policy: Literal["rule", "llm"] = "rule"
     model: str = Field("llama-instruct", description="model key, used when policy='llm'")
-    exposure_source: Exposure = "eloundou"
+    exposure_source: Exposure = "anthropic"
     n_workers: int = Field(500, ge=10, le=20000)
     seed: int = 1
     start_quarter: str = "2022Q4"
@@ -63,5 +63,24 @@ class Metrics(BaseModel):
     id: str
     quarters: list[str]
     by_group: list[dict]
-    young_exposed_gap: dict | None = Field(None, description="change in employment rate, 22-25 vs older, "
-                                                             "high (Q4-5) minus low (Q1-2) exposure, first to last quarter")
+    young_exposed_gap: dict | None = Field(None, description="DiD on employment, [young Q5 - Q1] - [older Q5 - Q1], "
+                                                             "by quarter and its change from the first quarter to 2025")
+
+
+class SavedRun(BaseModel):
+    run: str
+    policy: str | None
+    exposure: str | None
+    seed: str | None
+    status: str | None
+    young_workers: int
+    emp_start: float
+    emp_end: float
+    did_start: float | None
+    did_2025: float | None
+    change: float | None = Field(None, description="DiD change from 2022Q4 to the 2025 average (share, x100 = points)")
+
+
+class Comparison(BaseModel):
+    groups: list[dict]
+    cps: dict | None

@@ -9,27 +9,30 @@ results/ and kept in memory for the lifetime of the server.
 from __future__ import annotations
 
 import asyncio
+import os
 import random
 import threading
 import time
 import uuid
 from dataclasses import asdict
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 
-from api.schemas import Metrics, Round, RunStatus, SimulationRequest, SurveyRequest
+from api.schemas import Comparison, Metrics, Round, RunStatus, SavedRun, SimulationRequest, SurveyRequest
 from labor_sim.config import load_config, resolve
 from labor_sim.llm.client import make_client
+from labor_sim.sim.compare import RUN_NAME, cps_summary, did_series, employment_level, run_summary, summarise
 from labor_sim.sim.engine import SimConfig, Simulation, quarters
 from labor_sim.sim.policies import LLMPolicy, RulePolicy
 from labor_sim.survey import personas as P
 from labor_sim.survey.runner import load_questions, run_survey
 
 app = FastAPI(title="Labor market simulation with local LLM agents",
-              description="Experiments 1 and 2 of the graduation project, as an API.", version="0.1.0")
+              description="Experiments 1 and 2 of the graduation project, as an API.", version="1.0.0")
 
 RUNS: dict[str, dict] = {}       # id -> {"status": RunStatus, "rounds": [...], "answers": DataFrame}
 LOCK = threading.Lock()
@@ -187,19 +190,88 @@ def simulation_metrics(rid: str) -> Metrics:
 
 
 def young_exposed_gap(df: pd.DataFrame) -> dict | None:
-    """Difference-in-differences of employment rates: (young - older) x (high - low exposure), first vs last quarter."""
-    d = df.assign(exp=np.where(df["exposure_quintile"] >= 4, "high", np.where(df["exposure_quintile"] <= 2, "low", "mid")))
-    d = d[d["exp"] != "mid"]
-    qs = list(dict.fromkeys(d["quarter"]))
-    if len(qs) < 2:
+    """DiD on the employment rate, [young Q5 - Q1] - [older Q5 - Q1], per quarter and its change
+    from the first quarter to the 2025 average (same measure as scripts/compare_simulation.py)."""
+    if df["quarter"].nunique() < 2 or df["age_group"].nunique() < 2:
         return None
-    s = d[d["quarter"].isin([qs[0], qs[-1]])].groupby(["quarter", "age_group", "exp"])[["employed", "labor_force"]].sum()
-    rate = (s["employed"] / s["labor_force"]).unstack("quarter")
-    change = (rate[qs[-1]] - rate[qs[0]]).unstack("exp")
-    young = [a for a in change.index if a.startswith("22")][0]
-    older = [a for a in change.index if a != young][0]
-    did = (change.loc[young, "high"] - change.loc[young, "low"]) - (change.loc[older, "high"] - change.loc[older, "low"])
-    return {"from": qs[0], "to": qs[-1], "change": change.round(4).to_dict("index"), "diff_in_diff": round(float(did), 4)}
+    try:
+        d = did_series(df)
+    except KeyError:          # a quintile missing in one age group
+        return None
+    s = summarise(d)
+    return {"by_quarter": {q: _num(v) for q, v in d.items()}, **{k: _num(v) for k, v in s.items()}}
+
+
+def _num(v) -> float | None:
+    return None if v is None or pd.isna(v) else round(float(v), 4)
+
+
+# ------------------------------------------------------------------ saved results (runs made with the scripts)
+
+def results_dir() -> Path:
+    """Folder with one sub-folder per run; LABOR_SIM_RESULTS overrides config paths.results/simulations."""
+    env = os.environ.get("LABOR_SIM_RESULTS")
+    return Path(env) if env else resolve(cfg()["paths"]["results"]) / "simulations"
+
+
+def _saved(name: str) -> Path:
+    if not RUN_NAME.match(name):
+        raise HTTPException(404, f"no saved run named {name!r}")
+    folder = results_dir() / name
+    if not (folder / "metrics.csv").exists():
+        raise HTTPException(404, f"no saved run named {name!r} in {results_dir()}")
+    return folder
+
+
+@app.get("/results/simulations", response_model=list[SavedRun], tags=["Saved results"])
+def saved_runs() -> list[dict]:
+    """Every finished run on disk (e.g. the Experiment 2 runs made on Colab), with its DiD and employment level."""
+    root = results_dir()
+    rows = [run_summary(f) for f in sorted(root.glob("*")) if f.is_dir()] if root.exists() else []
+    return [_clean(r) for r in rows if r]
+
+
+@app.get("/results/simulations/{name}", tags=["Saved results"])
+def saved_run(name: str) -> dict:
+    """One saved run: its summary, employment level and DiD by quarter, and the employer decisions."""
+    folder = _saved(name)
+    m = pd.read_csv(folder / "metrics.csv")
+    out = _clean(run_summary(folder))
+    out["employment_by_quarter"] = {q: _num(v) for q, v in employment_level(m).items()}
+    out["did_by_quarter"] = {q: _num(v) for q, v in did_series(m).items()}
+    if (folder / "cells.csv").exists():
+        c = pd.read_csv(folder / "cells.csv")
+        cols = [k for k in ("hire", "delay", "augment", "layoffs") if k in c]
+        out["decisions_per_cell_quarter"] = {k: _num(c[k].mean()) for k in cols}
+        if "valid" in c:
+            out["valid_share"] = _num(c["valid"].mean())
+    return out
+
+
+@app.get("/results/compare", response_model=Comparison, tags=["Saved results"])
+def compare_saved() -> dict:
+    """Saved runs grouped by policy/model and exposure source (mean and 95% interval over seeds), next to the CPS."""
+    runs = pd.DataFrame(saved_runs())
+    groups = []
+    if not runs.empty:
+        for (pol, exp), g in runs.groupby(["policy", "exposure"]):
+            ch = g["change"].dropna()
+            sd = float(ch.std()) if len(ch) > 1 else None
+            groups.append({"policy": pol, "exposure": exp, "runs": len(g), "did_change_mean": _num(ch.mean()),
+                           "did_change_ci95": _num(1.96 * sd / len(ch) ** 0.5) if sd is not None else None,
+                           "emp_start": _num(g["emp_start"].mean()), "emp_end": _num(g["emp_end"].mean())})
+    return {"groups": groups, "cps": cps_target()}
+
+
+@app.get("/targets/cps", tags=["Saved results"])
+def cps_target() -> dict | None:
+    """The CPS (IPUMS) values the simulation is compared with; null if the target table was not built here."""
+    s = cps_summary(resolve(cfg()["paths"]["processed"]) / "ipums_targets.csv")
+    return _clean(s) if s else None
+
+
+def _clean(d: dict) -> dict:
+    return {k: (_num(v) if isinstance(v, float) else v) for k, v in d.items()}
 
 
 @app.websocket("/simulations/{rid}/live")
@@ -231,4 +303,5 @@ async def simulation_live(ws: WebSocket, rid: str) -> None:
 @app.get("/health", tags=["Service"])
 def health() -> dict:
     c = cfg()
-    return {"ok": True, "llm_backend": c["llm"]["backend"], "models": list(c["llm"]["models"])}
+    return {"ok": True, "llm_backend": c["llm"]["backend"], "models": list(c["llm"]["models"]),
+            "results_dir": str(results_dir())}

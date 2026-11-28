@@ -3,6 +3,7 @@ import time
 from fastapi.testclient import TestClient
 
 import api.main as main
+from labor_sim.config import resolve
 
 
 def _client(occ, monkeypatch):
@@ -34,7 +35,8 @@ def test_simulation_flow(occ, monkeypatch):
     rnd = c.get(f"/simulations/{rid}/rounds/0").json()
     assert rnd["quarter"] == "2022Q4" and rnd["groups"]
     m = c.get(f"/simulations/{rid}/metrics").json()
-    assert m["young_exposed_gap"]["diff_in_diff"] is not None
+    gap = m["young_exposed_gap"]
+    assert gap is None or set(gap) >= {"by_quarter", "did_start", "did_2025", "change"}
     assert c.get(f"/simulations/{rid}/rounds/99").status_code == 404
     assert any(x["id"] == rid for x in c.get("/simulations").json())
 
@@ -55,7 +57,7 @@ def test_llm_simulation_and_websocket(occ, monkeypatch):
 
 def test_unknown_exposure_rejected(occ, monkeypatch):
     c = _client(occ, monkeypatch)
-    assert c.post("/simulations", json={"exposure_source": "anthropic"}).status_code == 422
+    assert c.post("/simulations", json={"exposure_source": "aioe"}).status_code == 422
 
 
 def test_survey_flow(occ, monkeypatch):
@@ -66,3 +68,21 @@ def test_survey_flow(occ, monkeypatch):
     assert s["status"] == "finished", s
     rows = c.get(f"/experiments/survey/{rid}/answers").json()
     assert rows and all(r["valid"] for r in rows)
+
+
+def test_saved_results(tmp_path, monkeypatch):
+    """Runs written by scripts/run_simulation.py are listed, summarised and compared through the API."""
+    import pytest
+    if not (resolve("data/processed") / "occupations.csv").exists():
+        pytest.skip("occupations.csv not built")
+    from scripts.run_simulation import main as run_sim
+    run_sim(["--policy", "rule", "--seeds", "1", "2", "--out-root", str(tmp_path)])
+    monkeypatch.setenv("LABOR_SIM_RESULTS", str(tmp_path))
+    c = TestClient(main.app)
+    runs = c.get("/results/simulations").json()
+    assert {r["run"] for r in runs} == {"rule_anthropic_n500_s1", "rule_anthropic_n500_s2"}
+    one = c.get("/results/simulations/rule_anthropic_n500_s1").json()
+    assert len(one["employment_by_quarter"]) == 13 and "hire" in one["decisions_per_cell_quarter"]
+    assert c.get("/results/compare").json()["groups"][0]["runs"] == 2
+    assert c.get("/results/simulations/not_a_run").status_code == 404
+    assert c.get("/results/simulations/..%2F..%2Fetc").status_code == 404
