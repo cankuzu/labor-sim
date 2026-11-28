@@ -16,6 +16,7 @@ Rates are pooled over each age group x quintile cell by headcount (CPS: by n).
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +27,8 @@ import pandas as pd  # noqa: E402
 from labor_sim.config import load_config, resolve  # noqa: E402
 
 START, POST = "2022Q4", ("2025Q1", "2025Q2", "2025Q3", "2025Q4")
+# run folders: <model>_<exposure>_n<workers>_s<seed>, or <time>_<policy>_<exposure>_s<seed> (older runs)
+RUN_NAME = re.compile(r"^(?:\d{8}-\d{6}_)?(?P<policy>[^_]+)_(?P<exposure>.+?)(?:_n\d+)?_s(?P<seed>\d+)$")
 
 
 def did_series(m: pd.DataFrame, rate: str = "employment_rate", q: str = "exposure_quintile") -> pd.Series:
@@ -43,6 +46,7 @@ def summarise(d: pd.Series) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="*", type=Path)
+    ap.add_argument("--out", type=Path, help="also save the per-run table here (csv)")
     a = ap.parse_args(argv)
     cfg = load_config()
     runs = a.runs or sorted(resolve(cfg["paths"]["results"]).glob("simulations/*"))
@@ -51,19 +55,33 @@ def main(argv=None) -> int:
         f = Path(r) / "metrics.csv"
         if not f.exists():
             continue
-        name = Path(r).name                     # <time>_<tag>_<exposure>_s<seed>
-        parts = name.split("_")
+        name = Path(r).name
+        k = RUN_NAME.match(name)
+        if not k:
+            print(f"skipped {name}: unexpected folder name")
+            continue
         m = pd.read_csv(f)
         young = m[(m["age_group"] == "22-25") & (m["quarter"] == START)]["labor_force"].sum()
-        rows.append({"run": name, "policy": parts[1], "exposure": parts[2], "seed": parts[-1],
-                     "young_workers": int(young)} | summarise(did_series(m)))
+        emp = m.groupby("quarter")[["employed", "labor_force"]].sum() if "employed" in m else None
+        level = {} if emp is None else {"emp_start": emp.loc[START, "employed"] / emp.loc[START, "labor_force"],
+                                        "emp_end": emp["employed"].iloc[-1] / emp["labor_force"].iloc[-1]}
+        rows.append({"run": name, "policy": k["policy"], "exposure": k["exposure"], "seed": int(k["seed"]),
+                     "young_workers": int(young)} | summarise(did_series(m)) | level)
     sim = pd.DataFrame(rows)
     pd.set_option("display.width", 160)
     if not sim.empty:
         print("Simulation runs, DiD on employment rate (points):")
         g = sim.groupby(["policy", "exposure"])
-        out = g["change"].agg(["count", "mean", "std", "min", "max"]).join(g["young_workers"].mean().rename("young_n"))
-        print((out * [1, 100, 100, 100, 100, 1]).round(2).to_string())
+        out = g["change"].agg(["count", "mean", "std", "min", "max"])
+        out["ci95"] = 1.96 * out["std"] / out["count"] ** 0.5   # normal approximation over seeds
+        out[["mean", "std", "min", "max", "ci95"]] *= 100
+        out["young_n"] = g["young_workers"].mean()
+        if "emp_end" in sim:
+            out["emp_start"], out["emp_end"] = g["emp_start"].mean(), g["emp_end"].mean()
+        print(out.round(3).to_string())
+        if a.out:
+            sim.to_csv(a.out, index=False)
+            print(f"per-run table saved to {a.out}")
     tgt = resolve(cfg["paths"]["processed"]) / "ipums_targets.csv"
     if tgt.exists():
         t = pd.read_csv(tgt)
