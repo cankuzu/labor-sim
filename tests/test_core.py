@@ -228,3 +228,19 @@ def test_answer_none_survives_csv(tmp_path):
     pd.DataFrame({"option_label": ["None", "Some", None]}).to_csv(p, index=False)
     d = pd.read_csv(p, keep_default_na=False, na_values=[""])
     assert d["option_label"].tolist()[:2] == ["None", "Some"] and pd.isna(d["option_label"].iloc[2])
+
+
+def test_indeed_sector_exposure_uses_employment_weights():
+    import pandas as pd
+    from labor_sim.data.validation import indeed_targets
+    occ = pd.DataFrame({"soc": ["11-1011", "11-1021", "15-1252", "35-2014"],
+                        "pctl_anthropic": [0.2, 0.8, 0.95, 0.3],
+                        "emp_2025": [100.0, 300.0, 50.0, 80.0],
+                        "emp_change_2022_2025": [-0.5, 0.1, 0.2, -0.1]})
+    sm = pd.DataFrame({"sector": ["Management", "Software Development", "Food"],
+                       "soc_prefixes": ["11-1", "15-125", "35-"]})
+    months = pd.date_range("2022-05-01", "2023-03-01", freq="MS")
+    post = pd.concat([pd.DataFrame({"date": months, "display_name": s, "variable": "total postings",
+                                    "indeed_job_postings_index": 100.0}) for s in sm["sector"]])
+    t = indeed_targets(post, sm, occ, "anthropic").drop_duplicates("display_name").set_index("display_name")
+    assert abs(t.loc["Management", "sector_exposure"] - 0.65) < 1e-9   # weighted by emp_2025, not emp_change

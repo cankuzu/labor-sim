@@ -12,6 +12,7 @@ to several SOC codes; exposure is then averaged.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -73,9 +74,10 @@ def indeed_targets(postings: pd.DataFrame, sector_map: pd.DataFrame, occ: pd.Dat
     for _, r in sm.iterrows():
         prefixes = [p.strip() for p in str(r["soc_prefixes"]).split(";") if p.strip()]
         hit = occ[occ["soc"].astype(str).str.startswith(tuple(prefixes))]
-        emp_col = sorted(c for c in occ.columns if c.startswith("emp_"))[-1]
+        hit = hit[hit[col].notna()]  # occupations without an exposure score cannot inform the sector
+        emp_col = sorted(c for c in occ.columns if re.fullmatch(r"emp_\d{4}", c))[-1]  # latest year, not emp_change_*
         wts = hit[emp_col].fillna(0)
-        exp = float(np.average(hit[col], weights=wts)) if wts.sum() > 0 and hit[col].notna().all() else float(hit[col].mean())
+        exp = float(np.average(hit[col], weights=wts)) if wts.sum() > 0 and hit[col].notna().all() else (float(hit[col].mean()) if len(hit) else float("nan"))
         rows.append({"display_name": r["sector"], "sector_exposure": exp, "n_occ": len(hit)})
     sector_exp = pd.DataFrame(rows)
 
