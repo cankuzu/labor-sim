@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import os
 import random
+import re
 import threading
 import time
 import uuid
@@ -23,11 +24,13 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+import json
 
 from api.schemas import Comparison, Metrics, Round, RunStatus, SavedRun, SimulationRequest, SurveyRequest
 from labor_sim.config import load_config, resolve
 from labor_sim.llm.client import make_client
-from labor_sim.sim.compare import RUN_NAME, cps_summary, cps_target_file, did_series, employment_level, run_summary, summarise
+from labor_sim.sim.compare import cps_summary, cps_target_file, did_series, employment_level, run_summary, summarise
 from labor_sim.sim.engine import SimConfig, Simulation, quarters
 from labor_sim.sim.policies import LLMPolicy, RulePolicy
 from labor_sim.survey import personas as P
@@ -86,10 +89,11 @@ def _survey_job(rid: str, req: SurveyRequest) -> None:
             import pyreadstat
             path = next(iter(sorted(resolve(c["paths"]["raw"]).joinpath("pew").glob("*.sav"))), None)
             if not path:
-                raise FileNotFoundError("Pew .sav not in data/raw/pew/ (or set synthetic_personas=true)")
+                raise FileNotFoundError("The Pew file is not installed (data/raw/pew/*.sav). Tick 'Synthetic personas' for a demo run.")
             personas = P.from_pew(pyreadstat.read_sav(str(path), apply_value_formats=True)[0], req.n_personas, req.seed)
-        out = resolve(c["paths"]["results"]) / "survey" / rid
+        out = survey_root() / rid
         out.mkdir(parents=True, exist_ok=True)
+        (out / "run.json").write_text(json.dumps({"source": "web", "backend": c["llm"]["backend"], "request": req.model_dump()}))
 
         def progress(i: int) -> None:
             run["status"].rounds_done = i
@@ -107,6 +111,9 @@ def _survey_job(rid: str, req: SurveyRequest) -> None:
 @app.post("/experiments/survey", response_model=RunStatus, status_code=202, tags=["Experiment 1"])
 def start_survey(req: SurveyRequest) -> RunStatus:
     """Run Experiment 1 for one model condition and persona sample."""
+    if not req.synthetic_personas and not health()["pew_available"]:
+        raise HTTPException(400, "The Pew file is not installed on this computer (data/raw/pew/*.sav). "
+                                 "Tick 'Synthetic personas' for a demo run.")
     rid = _new_run("survey", req.model_dump(), req.n_personas)
     _start(_survey_job, rid, req)
     return RUNS[rid]["status"]
@@ -216,9 +223,12 @@ def saved_surveys() -> list[dict]:
                           "answers": int(len(g)), "valid": round(float(g["valid"].astype(bool).mean()), 4), "jsd": j,
                           "optimism": _optimism(dist, qs), "optimism_gap": None if human is None else round(_optimism(dist, qs) - _optimism(human, qs), 4),
                           "distribution": dist})
-        out.append({"name": str(f.parent.relative_to(root)), "source": str(df["source"].iloc[0]) if "source" in df else "",
+        meta = json.loads((f.parent / "run.json").read_text()) if (f.parent / "run.json").exists() else {}
+        source = str(df["source"].iloc[0]) if "source" in df else ""
+        out.append({"name": str(f.parent.relative_to(root)), "source": source, "backend": meta.get("backend"),
+                    "demo": source == "synthetic" or meta.get("backend") == "mock", "modified": f.stat().st_mtime,
                     "conditions": conds, "human": human, "optimism_human": _optimism(human, qs) if human else None})
-    return out
+    return sorted(out, key=lambda r: r["modified"], reverse=True)
 
 
 # ------------------------------------------------------------------ Experiment 2
@@ -234,6 +244,9 @@ def _simulation_job(rid: str, req: SimulationRequest) -> None:
                   if req.policy == "llm" else RulePolicy(asdict(sc), rng))
         out = resolve(c["paths"]["results"]) / "simulations" / rid
         sim = Simulation(occupations(), sc, policy=policy, run_id=rid, out_dir=out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "run.json").write_text(json.dumps({"source": "web", "backend": c["llm"]["backend"] if req.policy == "llm" else None,
+                                                  "request": req.model_dump()}))
 
         def on_round(r: dict) -> None:
             run["rounds"].append(r)
@@ -317,8 +330,11 @@ def results_dir() -> Path:
     return Path(env) if env else resolve(cfg()["paths"]["results"]) / "simulations"
 
 
+SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:+-]*$")   # any run folder (script or web), never a path
+
+
 def _saved(name: str) -> Path:
-    if not RUN_NAME.match(name):
+    if not SAFE_NAME.match(name):
         raise HTTPException(404, f"no saved run named {name!r}")
     folder = results_dir() / name
     if not (folder / "metrics.csv").exists():
@@ -330,8 +346,9 @@ def _saved(name: str) -> Path:
 def saved_runs() -> list[dict]:
     """Every finished run on disk (e.g. the Experiment 2 runs made on Colab), with its DiD and employment level."""
     root = results_dir()
-    rows = [run_summary(f) for f in sorted(root.glob("*")) if f.is_dir()] if root.exists() else []
-    return [_clean(r) for r in rows if r]
+    rows = [run_summary(f) for f in root.glob("*") if f.is_dir()] if root.exists() else []
+    rows = [_clean(r) for r in rows if r]
+    return sorted(rows, key=lambda r: (r.get("started") or 0, r["run"]), reverse=True)    # newest first
 
 
 @app.get("/results/simulations/{name}", tags=["Saved results"])
@@ -357,10 +374,13 @@ def compare_saved() -> dict:
     runs = pd.DataFrame(saved_runs())
     groups = []
     if not runs.empty:
-        for (pol, exp), g in runs.groupby(["policy", "exposure"]):
+        runs["n_workers"] = runs["n_workers"].fillna(0).astype(int) if "n_workers" in runs else 0
+        runs["policy"] = runs["policy"].fillna("unknown")
+        runs.loc[runs.get("backend", pd.Series(index=runs.index, dtype=object)).eq("mock"), "policy"] += " (mock)"
+        for (pol, exp, nw), g in runs.dropna(subset=["exposure"]).groupby(["policy", "exposure", "n_workers"]):
             ch = g["change"].dropna()
             sd = float(ch.std()) if len(ch) > 1 else None
-            groups.append({"policy": pol, "exposure": exp, "runs": len(g), "did_change_mean": _num(ch.mean()),
+            groups.append({"policy": pol, "exposure": exp, "n_workers": int(nw) or None, "runs": len(g), "did_change_mean": _num(ch.mean()),
                            "did_change_ci95": _num(1.96 * sd / len(ch) ** 0.5) if sd is not None else None,
                            "emp_start": _num(g["emp_start"].mean()), "emp_end": _num(g["emp_end"].mean())})
     exps = sorted({g["exposure"] for g in groups}) or [cfg()["simulation"]["exposure_source"]]
@@ -372,7 +392,16 @@ def cps_target(exposure: str | None = None) -> dict | None:
     """The CPS (IPUMS) values for one exposure measure (default: the simulation's); null if not built here."""
     exposure = exposure or cfg()["simulation"]["exposure_source"]
     s = cps_summary(cps_target_file(resolve(cfg()["paths"]["processed"]), exposure), exposure)
-    return _clean(s) if s else None
+    if s:
+        return _clean(s) | {"source": "target table (data/processed)"}
+    # No IPUMS table on this machine (the microdata cannot be shared): use the published summary of the final
+    # results, so the comparison still works on any computer.
+    p = Path(__file__).parent / "static" / "project.json"
+    c = json.loads(p.read_text())["exp2"]["cps"].get(exposure) if p.exists() else None
+    if not c:
+        return None
+    return {"emp_start": c["emp_start"], "emp_end": c["emp_end"], "change": c["change"] / 100,
+            "source": "summary of the final results (project.json); no CPS table on this machine"}
 
 
 def _clean(d: dict) -> dict:
@@ -405,6 +434,9 @@ async def simulation_live(ws: WebSocket, rid: str) -> None:
     await ws.close()
 
 
+app.mount("/files", StaticFiles(directory=Path(__file__).parent / "static" / "files"), name="files")
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     """The web interface: start a run and watch it quarter by quarter, and compare saved runs with the CPS."""
@@ -423,5 +455,6 @@ def project_summary() -> FileResponse:
 @app.get("/health", tags=["Service"])
 def health() -> dict:
     c = cfg()
+    pew = resolve(c["paths"]["raw"]) / "pew"
     return {"ok": True, "llm_backend": c["llm"]["backend"], "models": list(c["llm"]["models"]),
-            "results_dir": str(results_dir())}
+            "results_dir": str(results_dir()), "pew_available": pew.exists() and any(pew.glob("*.sav"))}

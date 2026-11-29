@@ -72,7 +72,11 @@ class SavedRun(BaseModel):
     policy: str | None
     exposure: str | None
     seed: str | None
+    n_workers: int | None = None
     status: str | None
+    started: float | None = Field(None, description="start time (Unix seconds)")
+    source: str | None = Field(None, description="'web' for runs started from the web interface")
+    backend: str | None = Field(None, description="LLM backend of a web run (mock = test answers, not a real model)")
     young_workers: int
     emp_start: float
     emp_end: float

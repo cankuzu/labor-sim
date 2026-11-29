@@ -77,6 +77,17 @@ nav.top .navbar { display: flex; align-items: center; gap: 12px; background: col
 main { padding: 14px 0 64px; }
 .view { display: grid; gap: 22px; }
 .hidden { display: none !important; }
+.demo { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; padding: 12px 16px; border-radius: 12px; font-size: 14px;
+  background: color-mix(in srgb, var(--amber) 14%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); color: var(--ink); }
+.demo b { color: var(--amber); white-space: nowrap; }
+.tag { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px;
+  background: var(--accent-soft); color: var(--accent-ink); }
+.tag.mock { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+.capnote { color: var(--amber) !important; font-weight: 600; }
+button.ghost, button.small { background: var(--panel); color: var(--accent-ink); border: 1px solid var(--line); box-shadow: none; }
+button.small { padding: 4px 12px; font-size: 13px; }
+#runTable input { min-width: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+#runTable tr.sel td { background: var(--accent-soft); }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px 28px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
 .panel.accent::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: linear-gradient(90deg, var(--emp), var(--accent), var(--ref)); }
 h2 { font-family: var(--serif); font-size: 25px; line-height: 1.2; margin: 0 0 6px; font-weight: 600; letter-spacing: -.01em; }
@@ -166,6 +177,12 @@ ol.timeline li b { color: var(--ink); }
 /* links */
 .linkcard { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; background: var(--panel2); transition: border-color .15s, transform .15s, box-shadow .15s; position: relative; }
 .linkcard:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
+.linkcard a.stretch { color: var(--ink); text-decoration: none; }
+.linkcard a.stretch::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; position: relative; z-index: 1; }
+a.btn { font-size: 13px; font-weight: 650; text-decoration: none; color: #fff; padding: 6px 14px; border-radius: 8px; background: linear-gradient(120deg, var(--accent), var(--accent2)); }
+a.btn.ghost { background: var(--panel); color: var(--accent-ink); border: 1px solid var(--line); }
+a.btn:hover { filter: brightness(1.08); }
 .linkcard .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: var(--c, var(--accent)); }
 .linkcard .ic svg { width: 20px; height: 20px; }
 .linkcard b { font-size: 15.5px; }
@@ -305,10 +322,11 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 
   <section class="panel">
     <h2>The headline result</h2>
-    <p class="sub">Change in the employment gap of young workers (22–25) in the most AI-exposed jobs, 2022Q4 to the 2025 average, in percentage points. The real figure is close to zero; the simulations scatter widely around it.</p>
+    <p class="sub">Change in the employment gap of young workers in the most AI-exposed jobs, 2022Q4 to the 2025 average, in percentage points. The real figure is close to zero; the simulations scatter widely around it. Read the note on age groups below the chart.</p>
     <div class="chartbox" style="margin-top:16px"><div id="ovDid"></div>
       <div class="legend"><span><i style="background:var(--m-llama-base)"></i>mean over 3 seeds</span><span><i style="background:transparent;border:2px solid var(--muted);width:9px;height:9px"></i>single seed</span><span><i class="dash"></i>CPS, real workers</span></div>
     </div>
+    <div class="demo" style="margin-top:14px"><b>Age groups</b><span id="ovAge"></span></div>
   </section>
 
   <section class="panel">
@@ -317,7 +335,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
       <div class="finding" style="--c:var(--accent)"><span class="tag">Experiment 1</span><h3>No model answers like real workers</h3>
         <p>The distance to Pew ranges from 0.27 to 0.38 (0 = identical). Every model is more positive about AI than people are, and instruct models exaggerate the differences between education and industry groups up to 5.7 times.</p></div>
       <div class="finding" style="--c:var(--emp)"><span class="tag">Experiment 2</span><h3>Simulated employment collapses where the real one held</h3>
-        <p>The CPS employment rate stays near 0.96. In every LLM condition it falls, to between 0.30 and 0.84, and the young-worker gap moves by −24 to +54 points where the CPS shows −2.4.</p></div>
+        <p>The CPS employment rate stays near 0.96. In every LLM condition it falls, to between 0.30 and 0.84, and the young-worker gap moves by −24 to +54 points where the CPS shows −2.4 (the LLM runs use a slightly narrower young group, see the note under the headline chart).</p></div>
       <div class="finding" style="--c:var(--did)"><span class="tag">Instruction tuning</span><h3>Instruct models drift further than their base models</h3>
         <p>In both families the instruct model is further from Pew, more optimistic about AI, ends with lower employment in all three seeds and prefers experienced workers more (6 of 6 pairs, sign test p = 0.03).</p></div>
       <div class="finding" style="--c:var(--m-forest)"><span class="tag">Baselines</span><h3>Simple models beat the agents</h3>
@@ -379,11 +397,12 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
       <label>Model <select id="smodel"></select></label>
       <label>Personas <input id="spersonas" type="number" value="50" min="1" max="5000"></label>
       <label>Seed <input id="sseed" type="number" value="1" min="0"></label>
-      <label class="chk"><input id="ssyn" type="checkbox"> Synthetic personas (dry run)</label>
+      <label class="chk"><input id="ssyn" type="checkbox"> Synthetic personas (demo)</label>
       <button id="sstart" type="submit">Start</button>
     </form>
     <div class="progress"><div id="sbar"></div></div>
     <div class="status" id="sstatus"></div>
+    <div class="demo hidden" id="sdemo"></div>
     <div class="tiles" id="stiles"></div>
     <div class="qgrid" id="sq"></div>
   </section>
@@ -394,6 +413,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
       <label>Run <select id="srun"></select></label>
       <label>Model <select id="scond"></select></label>
     </form>
+    <div class="demo hidden" id="sdemo2"></div>
     <div class="tablewrap" style="margin-top:16px"><table id="stable"></table></div>
     <div class="qgrid" id="sqsaved"></div>
   </section>
@@ -421,7 +441,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <div class="grid2">
       <div class="chartbox"><h3>DiD change by condition</h3><p class="cap">Points; dot = mean, bar = 95% interval, circles = single seeds</p><div id="e2Did"></div></div>
       <div><div class="tablewrap"><table id="e2DidTable"></table></div>
-        <p class="note">The saved LLM runs count ages 22 to 25.0 as young (about 40 workers); the rule baseline in this chart uses the same definition. With the corrected boundary (about 51 workers) the rule baseline gives +14.9.</p></div>
+        <p class="note">The saved LLM runs count ages 22 to 25.0 as young (about 40 workers, a bug fixed after the runs); the rule baseline in this chart uses the same definition, so LLM and rule are compared like for like. With the CPS definition (22 to under 26, about 51 workers) the rule baseline gives +14.9, 17.3 points above the CPS. How much the boundary changes the LLM results was not measured; for the rule model it is 1.3 points.</p></div>
     </div>
   </section>
 
@@ -485,12 +505,12 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <div class="charts">
       <div class="chart emp">
         <h3>Employment rate</h3>
-        <p>All simulated workers; dashed line: CPS for the same exposure measure</p>
+        <p id="empCap">All simulated workers</p>
         <svg id="empChart" viewBox="0 0 520 230" role="img" aria-label="Employment rate by quarter"></svg>
       </div>
       <div class="chart did">
         <h3>Young-worker gap in exposed jobs (DiD)</h3>
-        <p>[young Q5 − Q1] − [older Q5 − Q1] employment, change since the first quarter, points</p>
+        <p id="didCap">[young Q5 − Q1] − [older Q5 − Q1] employment, change since the first quarter, points</p>
         <svg id="didChart" viewBox="0 0 520 230" role="img" aria-label="Young-worker DiD by quarter"></svg>
       </div>
     </div>
@@ -507,9 +527,26 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     </div>
   </section>
 
-  <section class="panel">
-    <h2>Saved runs against the CPS</h2>
-    <p class="sub">Runs made with the scripts (for example the 15 LLM runs from Colab), read from the results folder</p>
+  <section class="panel" id="savedPanel">
+    <h2>Saved runs</h2>
+    <p class="sub">Every finished run on this computer: the ones started on this page and the ones made with the scripts (for example the 15 LLM runs from Colab, copied into <code>results/simulations/</code>). Tick runs to draw them together, or open one.</p>
+    <form onsubmit="return false">
+      <label>Exposure measure <select id="runFilter"><option value="">All measures</option></select></label>
+      <label>Started from <select id="runSource"><option value="">Anywhere</option><option value="web">This page</option><option value="script">Scripts</option></select></label>
+      <button type="button" id="runReload" class="ghost">Refresh list</button>
+    </form>
+    <div class="tablewrap" style="margin-top:16px"><table id="runTable"></table></div>
+    <p class="note" id="runCount"></p>
+    <div id="cmp" class="hidden">
+      <div class="charts">
+        <div class="chart emp"><h3>Employment rate</h3><p id="cmpEmpCap"></p><svg id="cmpEmp" viewBox="0 0 520 230" role="img" aria-label="Employment rate of the selected runs"></svg></div>
+        <div class="chart did"><h3>Young-worker gap (DiD), change since the first quarter</h3><p id="cmpDidCap"></p><svg id="cmpDid" viewBox="0 0 520 230" role="img" aria-label="Young-worker DiD of the selected runs"></svg></div>
+      </div>
+      <div class="legend" id="cmpLegend"></div>
+    </div>
+    <div class="divider"></div>
+    <h3 style="margin-top:16px">Grouped by decision maker</h3>
+    <p class="sub">Mean over the seeds of each group, against the CPS for the same measure.</p>
     <form id="savedForm" onsubmit="return false">
       <label>Exposure measure <select id="savedExposure"></select></label>
     </form>
@@ -610,7 +647,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <h2>Limitations</h2>
     <ul class="clean">
       <li><strong>Three seeds per model.</strong> The intervals of the LLM runs are wide; a run takes 24–45 minutes on an L4 GPU.</li>
-      <li><strong>Age boundary in the saved LLM runs.</strong> They count ages 22 to 25.0 as young (about 40 workers instead of 51). This adds noise, not a shift; the rule baseline is compared on the same definition.</li>
+      <li><strong>Age boundary in the saved LLM runs.</strong> They count ages 22 to 25.0 as young (about 40 workers instead of 51), so workers aged 25.0 to 26 sit in the older group. For the rule model this changes the gap by 1.3 points (+16.2 vs +14.9), inside its interval; for the LLM runs the effect was not measured and would need a re-run (about 9 hours on an L4). LLM runs are compared with the rule baseline on the same definition.</li>
       <li><strong>No hiring funnel in the saved LLM runs.</strong> Why planned hires stay unfilled is inferred, not measured. The current code logs it.</li>
       <li><strong>Small, quantised models.</strong> The findings are about 7–8B models in 4 bits; larger models may behave differently.</li>
       <li><strong>Ties in the Anthropic index.</strong> About half the occupations share one score, which makes their quintile arbitrary.</li>
@@ -623,15 +660,22 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 <div id="view-reports" class="view hidden">
   <section class="panel accent">
     <h2>Reports and presentation</h2>
-    <p class="sub">The documents open on claude.ai. They are private to the owner until shared from each page's Share menu.</p>
+    <p class="sub">The files are part of this site: a card opens the PDF in a new tab, the buttons download it.</p>
     <div class="grid3">
-      <a class="linkcard" style="--c:var(--accent)" href="https://claude.ai/artifact/CZ24omuuPoWD65twkqQwdL" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><b>Final report</b><span>Both experiments, methods, figures and limitations (English, PDF and Word in the zip)</span></a>
-      <a class="linkcard" style="--c:var(--ref)" href="https://claude.ai/artifact/ETzw5BJkAp1jU1rby6UPiq" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg></span><b>Final presentation</b><span>16 slides with speaker notes</span></a>
-      <a class="linkcard" style="--c:var(--m-llama-instruct)" href="https://claude.ai/artifact/Aau5ByKkRDsSfhqVpRHgHZ" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><b>Experiment 1 report</b><span>Survey simulation: tables per question, model and subgroup</span></a>
-      <a class="linkcard" style="--c:var(--emp)" href="https://claude.ai/artifact/LghufWELzLVsFVheK9XDCb" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><b>Experiment 2 report</b><span>Labor market simulation, baselines and the CPS comparison</span></a>
-      <a class="linkcard" style="--c:var(--amber)" href="https://claude.ai/artifact/R8tV7WPNxecmGy1pUYgBAQ" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><b>Progress report</b><span>Turkish, written before the 29 November fixes</span></a>
-      <a class="linkcard" style="--c:var(--m-qwen-instruct)" href="/docs" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></span><b>API documentation</b><span>Every endpoint of this service, with a “try it out” button</span></a>
+      <div class="linkcard" style="--c:var(--accent)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><a class="stretch" href="/files/Final_Report.pdf" target="_blank" rel="noopener"><b>Final report</b></a><span>Both experiments, methods, figures and limitations. 18 pages.</span>
+        <div class="actions"><a class="btn" href="/files/Final_Report.pdf" target="_blank" rel="noopener">Open PDF</a><a class="btn ghost" href="/files/Final_Report.pdf" download>Download</a><a class="btn ghost" href="/files/Final_Report.docx" download>Word</a></div></div>
+      <div class="linkcard" style="--c:var(--ref)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg></span><a class="stretch" href="/files/Final_Presentation.pdf" target="_blank" rel="noopener"><b>Final presentation</b></a><span>16 slides</span>
+        <div class="actions"><a class="btn" href="/files/Final_Presentation.pdf" target="_blank" rel="noopener">Open PDF</a><a class="btn ghost" href="/files/Final_Presentation.pdf" download>Download</a></div></div>
+      <div class="linkcard" style="--c:var(--m-llama-instruct)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><a class="stretch" href="/files/Experiment1_Report.pdf" target="_blank" rel="noopener"><b>Experiment 1 report</b></a><span>Survey simulation: tables per question, model and subgroup</span>
+        <div class="actions"><a class="btn" href="/files/Experiment1_Report.pdf" target="_blank" rel="noopener">Open PDF</a><a class="btn ghost" href="/files/Experiment1_Report.pdf" download>Download</a></div></div>
+      <div class="linkcard" style="--c:var(--emp)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><a class="stretch" href="/files/Experiment2_Report.pdf" target="_blank" rel="noopener"><b>Experiment 2 report</b></a><span>Labor market simulation, baselines and the CPS comparison</span>
+        <div class="actions"><a class="btn" href="/files/Experiment2_Report.pdf" target="_blank" rel="noopener">Open PDF</a><a class="btn ghost" href="/files/Experiment2_Report.pdf" download>Download</a></div></div>
+      <div class="linkcard" style="--c:var(--amber)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><a class="stretch" href="/files/Progress_Report_TR.pdf" target="_blank" rel="noopener"><b>Progress report (Turkish)</b></a><span>İlerleme raporu, written before the 29 November fixes. 5 pages.</span>
+        <div class="actions"><a class="btn" href="/files/Progress_Report_TR.pdf" target="_blank" rel="noopener">Open PDF</a><a class="btn ghost" href="/files/Progress_Report_TR.pdf" download>Download</a></div></div>
+      <div class="linkcard" style="--c:var(--m-qwen-instruct)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></span><a class="stretch" href="/docs" target="_blank" rel="noopener"><b>API documentation</b></a><span>Every endpoint of this service, with a “try it out” button</span>
+        <div class="actions"><a class="btn" href="/docs" target="_blank" rel="noopener">Open</a></div></div>
     </div>
+    <div class="actions" style="margin-top:18px"><a class="btn" href="/files/LaborSim_Final_Deliverables.zip" download>Download all reports (zip, 1.7 MB)</a></div>
   </section>
 
   <section class="panel">
@@ -639,7 +683,6 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <div class="grid3">
       <a class="linkcard" style="--c:var(--ink2)" href="https://github.com/cankuzu/labor-sim" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-10 6"/></svg></span><b>github.com/cankuzu/labor-sim</b><span>Python package, scripts, notebooks, tests and this service. MIT licence.</span></a>
       <a class="linkcard" style="--c:var(--m-forest)" href="https://colab.research.google.com/github/cankuzu/labor-sim/blob/main/notebooks/colab_setup.ipynb" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg></span><b>Colab notebook</b><span>Sets up Ollama on a GPU and runs both experiments into Google Drive</span></a>
-      <div class="linkcard" style="--c:var(--m-mistral-instruct)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg></span><b>Submission zip</b><span>LaborSim_Final_Deliverables.zip: final report (PDF, Word), slides (PDF), Experiment 1 and 2 reports</span></div>
     </div>
     <h3 style="margin-top:26px">Reproduce it</h3>
 <pre><span class="c"># no GPU needed for the checks and the rule baseline</span>
@@ -671,7 +714,7 @@ const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (v, d = 1) => v == null || Number.isNaN(v) ? '–' : (v > 0 ? '+' : '') + v.toFixed(d);
 const pct = v => v == null ? '–' : (100 * v).toFixed(1) + '%';
-let cpsCache = {}, run = null;
+let cpsCache = {}, run = null, HEALTH = null;
 
 function el(tag, attrs = {}, text) {
   const e = document.createElementNS(NS, tag);
@@ -736,8 +779,10 @@ function didOf(groups) {
 /* ---------- health and models ---------- */
 async function init() {
   try {
-    const h = await api('/health');
+    const h = HEALTH = await api('/health');
     $('health').innerHTML = `<b>●</b> service running · LLM backend: ${h.llm_backend}`;
+    if (!h.pew_available) $('ssyn').checked = true;      // no Pew file here: real personas cannot run, start with the demo
+    $('ssyn').closest('label').title = h.pew_available ? '' : 'The Pew file is not installed on this computer, so only synthetic personas can run.';
     for (const m of h.models) { $('model').append(new Option(m, m)); $('smodel').append(new Option(m, m)); }
   } catch (e) {
     $('health').innerHTML = `<b class="bad">●</b> service not reachable`;
@@ -745,6 +790,7 @@ async function init() {
   for (const o of $('exposure').options) $('savedExposure').append(new Option(o.text, o.value));
   drawEmpty();
   loadSaved();
+  loadRuns();
 }
 $('policy').onchange = () => $('modelWrap').classList.toggle('hidden', $('policy').value !== 'llm');
 
@@ -767,7 +813,7 @@ $('form').onsubmit = async e => {
   $('tiles').replaceChildren(); $('detail').classList.add('hidden'); $('bar').style.width = '0';
   try {
     const st = await api('/simulations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    run = { id: st.id, total: st.rounds_total, rounds: [], queue: [], done: false, exposure: body.exposure_source, cps: await cps(body.exposure_source) };
+    run = { id: st.id, total: st.rounds_total, rounds: [], queue: [], done: false, exposure: body.exposure_source, policy: body.policy, cps: await cps(body.exposure_source) };
     listen(run);
   } catch (err) { fail(err.message); }
 };
@@ -819,12 +865,20 @@ function draw(r) {
   const d0 = didOf(r.rounds[0].groups);
   const did = r.rounds.map((m, i) => { const d = didOf(m.groups); return { x: i, y: d == null || d0 == null ? null : 100 * (d - d0) }; });
   const c = r.cps;
+  captions(c);
   lineChart($('empChart'), all, [{ color: 'var(--emp)', points: emp }],
     { area: true, span: 0.1, tick: v => v.toFixed(2), refs: c ? [{ y: (c.emp_start + c.emp_end) / 2, label: `CPS ${c.emp_start.toFixed(3)}–${c.emp_end.toFixed(3)}` }] : [] });
   lineChart($('didChart'), all, [{ color: 'var(--did)', points: did }],
     { area: true, min: -20, max: 20, tick: v => fmt(v, 0), zero: true, refs: c && c.change != null ? [{ y: 100 * c.change, label: `CPS, 2025 avg: ${fmt(100 * c.change)}` }] : [] });
   $('bar').style.width = (100 * r.rounds.length / (r.total || r.rounds.length)) + '%';
   $('status').textContent = `${r.id} · quarter ${r.rounds.length} of ${r.total} (${labels.at(-1)})`;
+}
+function captions(c) {
+  const miss = 'No CPS data on this computer: the chart shows the simulation only.';
+  const src = c && /summary/.test(c.source || '') ? ' (published summary of the final results)' : '';
+  $('empCap').textContent = c ? `All simulated workers; dashed line: CPS for the same exposure measure${src}` : miss;
+  $('didCap').textContent = '[young Q5 − Q1] − [older Q5 − Q1] employment, change since the first quarter, points; ' + (c && c.change != null ? 'dashed line: CPS' : 'no CPS line on this computer');
+  $('empCap').classList.toggle('capnote', !c); $('didCap').classList.toggle('capnote', !(c && c.change != null));
 }
 function quarterLabels(r) {
   const out = [], first = r.rounds[0].quarter; let y = +first.slice(0, 4), q = +first.slice(-1);
@@ -836,19 +890,21 @@ async function finish(r, m) {
   $('start').disabled = false;
   if (m.status === 'failed') return fail('The run failed: ' + (m.error || 'unknown error'));
   $('bar').style.width = '100%';
-  $('status').textContent = `${r.id} · finished · files in results/simulations/${r.id}/`;
+  $('status').textContent = `${r.id} · finished · saved in results/simulations/${r.id}/ and listed under Saved runs`;
+  loadRuns(r.id); loadSaved();
   const met = await api(`/simulations/${r.id}/metrics`);
   const gap = met.young_exposed_gap || {};
   const young = r.rounds[0].groups.filter(g => g.age_group.startsWith('22-')).reduce((s, g) => s + g.labor_force, 0);
   const c = r.cps;
   const tiles = [
     ['a', 'Employment, start → end', `${r.rounds[0].employment_rate.toFixed(3)} → ${r.rounds.at(-1).employment_rate.toFixed(3)}`],
-    ['b', 'CPS, same period', c ? `${c.emp_start.toFixed(3)} → ${c.emp_end.toFixed(3)}` : 'not built'],
+    ['b', 'CPS, same period', c ? `${c.emp_start.toFixed(3)} → ${c.emp_end.toFixed(3)}` : '<small>no CPS data here</small>'],
     ['c', 'Young-worker DiD change', `${fmt(gap.change != null ? 100 * gap.change : null)} <small>points</small>`],
-    ['d', 'CPS DiD change', c && c.change != null ? `${fmt(100 * c.change)} <small>points</small>` : 'not built'],
+    ['d', 'CPS DiD change', c && c.change != null ? `${fmt(100 * c.change)} <small>points</small>` : '<small>no CPS data here</small>'],
   ];
   $('tiles').innerHTML = tiles.map(([c, k, v]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   $('status').textContent += ` · ${young} young workers (ages 22–25) at the start`;
+  if (r.policy === 'llm' && HEALTH && HEALTH.llm_backend === 'mock') $('status').textContent += ' · LLM backend is mock: the decisions come from the test model, not from a real LLM';
   const sel = $('quarter'); sel.replaceChildren();
   r.rounds.forEach((m, i) => sel.append(new Option(m.quarter, i)));
   sel.value = Math.min(1, r.rounds.length - 1);
@@ -893,7 +949,7 @@ async function drawSaved() {
       <code>LABOR_SIM_RESULTS=/path/to/folder</code>.</p>`;
     return;
   }
-  const W = 1100, rh = 34, T = 34, L = 190, R = 210, H = T + rows.length * rh + 34;
+  const W = 1100, rh = 34, T = 34, L = 290, R = 210, H = T + rows.length * rh + 34;
   const vals = rows.flatMap(g => [g.did_change_mean, (g.did_change_mean ?? 0) - (g.did_change_ci95 ?? 0), (g.did_change_mean ?? 0) + (g.did_change_ci95 ?? 0)]).map(v => 100 * v);
   if (c && c.change != null) vals.push(100 * c.change);
   let lo = Math.min(...vals, 0), hi = Math.max(...vals, 0); const pad = (hi - lo) * .08; lo -= pad; hi += pad;
@@ -914,7 +970,7 @@ async function drawSaved() {
   rows.forEach((g, i) => {
     const cy = T + i * rh + rh / 2, m = 100 * g.did_change_mean, ci = 100 * (g.did_change_ci95 || 0);
     const rule = g.policy === 'rule', col = rule ? 'var(--grey)' : PAL[(llmIdx++) % PAL.length];
-    const lab = el('text', { x: L - 14, y: cy + 4, 'text-anchor': 'end' }, `${g.policy} (${g.runs} run${g.runs > 1 ? 's' : ''})`); lab.style.fill = 'var(--ink)'; lab.style.fontSize = '13px'; svg.append(lab);
+    const lab = el('text', { x: L - 14, y: cy + 4, 'text-anchor': 'end' }, `${g.policy}${g.n_workers ? `, ${g.n_workers} workers` : ''} (${g.runs} run${g.runs > 1 ? 's' : ''})`); lab.style.fill = 'var(--ink)'; lab.style.fontSize = '13px'; svg.append(lab);
     if (ci) svg.append(el('line', { x1: x(m - ci), x2: x(m + ci), y1: cy, y2: cy, stroke: col, 'stroke-width': 3, 'stroke-linecap': 'round' }));
     const dot = el('circle', { cx: x(m), cy, r: 6, fill: col }); dot.append(el('title', {}, `${g.policy}: ${fmt(m)} points (95% interval ±${ci.toFixed(1)})`)); svg.append(dot);
     const v = el('text', { x: W - R + 20, y: cy + 4 }, `${fmt(m)}   ·   ${g.emp_start.toFixed(2)} → ${g.emp_end.toFixed(2)}`); v.style.fill = 'var(--ink)'; v.style.fontSize = '13px'; svg.append(v);
@@ -922,8 +978,79 @@ async function drawSaved() {
   const wrap = document.createElement('div'); wrap.className = 'tablewrap'; svg.style.minWidth = '760px'; wrap.append(svg);
   $('saved').replaceChildren(wrap);
   const p = document.createElement('p'); p.className = 'note';
-  p.textContent = `Dot: mean over seeds; bar: 95% interval. CPS: IPUMS, ${c ? `employment ${c.emp_start.toFixed(3)} → ${c.emp_end.toFixed(3)}` : 'target table not built'}. The LLM runs of November 2026 count ages 22–25.0 as young.`;
+  p.textContent = `Dot: mean over seeds; bar: 95% interval. Groups also split by workforce size. ${c ? `CPS: IPUMS, employment ${c.emp_start.toFixed(3)} → ${c.emp_end.toFixed(3)}${/summary/.test(c.source || '') ? ' (published summary)' : ''}.` : 'No CPS data on this computer, so there is no CPS line.'} The LLM runs of November 2026 count ages 22–25.0 as young; runs made now use 22 to under 26.`;
   $('saved').append(p);
+}
+
+/* ---------- saved runs: list, open, compare ---------- */
+let RUNS_ALL = [], RUN_SEL = [], RUN_ALL_SHOWN = false;
+const RUN_COL = ['var(--accent)', 'var(--emp)', 'var(--ref)', 'var(--amber)', 'var(--m-qwen-instruct)', 'var(--m-llama-base)'];
+const runCache = {};
+const when = t => t ? new Date(t * 1000).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+const runLabel = r => `${r.policy || '?'}${r.backend === 'mock' ? ' (mock)' : ''}, ${r.exposure || '?'}, seed ${r.seed ?? '?'}`;
+
+async function loadRuns(select) {
+  try { RUNS_ALL = await api('/results/simulations'); } catch (e) { RUNS_ALL = []; }
+  const f = $('runFilter');
+  if (f.options.length === 1) for (const o of $('exposure').options) f.append(new Option(o.text, o.value));
+  f.onchange = $('runSource').onchange = drawRunTable;
+  $('runReload').onclick = () => loadRuns();
+  RUN_SEL = RUN_SEL.filter(n => RUNS_ALL.some(r => r.run === n));
+  if (select) RUN_SEL = [select].concat(RUN_SEL.filter(n => n !== select)).slice(0, 6);
+  else if (!RUN_SEL.length && RUNS_ALL.length) RUN_SEL = [RUNS_ALL[0].run];
+  drawRunTable(); drawCompare();
+}
+function drawRunTable() {
+  const fe = $('runFilter').value, fs = $('runSource').value;
+  const rows = RUNS_ALL.filter(r => (!fe || r.exposure === fe) && (!fs || (fs === 'web' ? r.source === 'web' : r.source !== 'web')));
+  if (!rows.length) {
+    $('runTable').innerHTML = '<tr><td class="reason">No saved runs here yet. Start one above, or copy run folders into <code>results/simulations/</code>.</td></tr>';
+    $('runCount').textContent = ''; return;
+  }
+  const shown = RUN_ALL_SHOWN ? rows : rows.slice(0, 12);
+  table('runTable', [[''], ['Run'], ['Decision maker'], ['Measure'], ['Workers', 1], ['Seed', 1], ['Started'], ['DiD change', 1], ['Employment', 1], ['']],
+    shown.map(r => {
+      const on = RUN_SEL.includes(r.run);
+      return [`<td><input type="checkbox" data-run="${esc(r.run)}" ${on ? 'checked' : ''} aria-label="Compare ${esc(r.run)}"></td>`,
+        td(`<code>${esc(r.run)}</code>`), td(esc(r.policy || '–') + (r.source === 'web' ? '<span class="tag">this page</span>' : '') + (r.backend === 'mock' ? '<span class="tag mock">mock answers</span>' : r.source === 'web' && r.policy !== 'rule' && !r.backend ? '<span class="tag mock">backend not recorded</span>' : '')),
+        td(esc(MEAS[r.exposure] || r.exposure || '–')), td(r.n_workers ?? '–', 'num'), td(r.seed ?? '–', 'num'), td(when(r.started)),
+        td(r.change == null ? '–' : sgn(100 * r.change), 'num'), td(`${r.emp_start.toFixed(2)} → ${r.emp_end.toFixed(2)}`, 'num'),
+        `<td><button type="button" class="small" data-open="${esc(r.run)}">Open</button></td>`];
+    }));
+  $('runTable').querySelectorAll('tr').forEach(tr => { const c = tr.querySelector('input'); if (c && c.checked) tr.classList.add('sel'); });
+  $('runTable').querySelectorAll('input[data-run]').forEach(c => c.onchange = () => {
+    const n = c.dataset.run;
+    RUN_SEL = c.checked ? RUN_SEL.concat(n).slice(-6) : RUN_SEL.filter(x => x !== n);
+    drawRunTable(); drawCompare();
+  });
+  $('runTable').querySelectorAll('button[data-open]').forEach(b => b.onclick = () => {
+    RUN_SEL = [b.dataset.open]; drawRunTable(); drawCompare();
+    $('cmp').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('runCount').innerHTML = `${rows.length} run${rows.length > 1 ? 's' : ''}${rows.length > shown.length ? ` · showing the newest ${shown.length} · <a href="#" id="runMore">show all</a>` : ''}. Up to 6 can be drawn together.`;
+  const more = $('runMore'); if (more) more.onclick = e => { e.preventDefault(); RUN_ALL_SHOWN = true; drawRunTable(); };
+}
+async function drawCompare() {
+  if (!RUN_SEL.length) { $('cmp').classList.add('hidden'); return; }
+  $('cmp').classList.remove('hidden');
+  const data = [];
+  for (const n of RUN_SEL) {
+    try { runCache[n] = runCache[n] || await api('/results/simulations/' + encodeURIComponent(n)); data.push(runCache[n]); } catch (e) {}
+  }
+  const qs = [...new Set(data.flatMap(d => Object.keys(d.employment_by_quarter)))].sort();
+  const ser = data.map((d, i) => {
+    const col = RUN_COL[i % RUN_COL.length], did = d.did_by_quarter, q0 = Object.keys(did).sort()[0];
+    return { name: d.run, col,
+      emp: { name: d.run, color: col, points: qs.map((q, j) => ({ x: j, y: d.employment_by_quarter[q] ?? null })) },
+      did: { name: d.run, color: col, points: qs.map((q, j) => ({ x: j, y: did[q] == null || did[q0] == null ? null : 100 * (did[q] - did[q0]) })) } };
+  });
+  const exps = [...new Set(data.map(d => d.exposure))];
+  const c = exps.length === 1 ? await cps(exps[0]) : null;
+  lineChart($('cmpEmp'), qs, ser.map(s => s.emp), { span: 0.1, tick: v => v.toFixed(2), refs: c ? [{ y: (c.emp_start + c.emp_end) / 2, label: `CPS ${c.emp_start.toFixed(3)}–${c.emp_end.toFixed(3)}` }] : [] });
+  lineChart($('cmpDid'), qs, ser.map(s => s.did), { min: -20, max: 20, tick: v => fmt(v, 0), zero: true, refs: c && c.change != null ? [{ y: 100 * c.change, label: `CPS, 2025 avg: ${fmt(100 * c.change)}` }] : [] });
+  const capC = exps.length > 1 ? 'The runs use different exposure measures, so no CPS line is drawn.' : c ? 'Dashed line: CPS for the same measure.' : 'No CPS data on this computer: the chart shows the simulations only.';
+  $('cmpEmpCap').textContent = capC; $('cmpDidCap').textContent = 'Points. ' + capC;
+  $('cmpLegend').innerHTML = data.map((d, i) => `<span><i style="background:${RUN_COL[i % RUN_COL.length]}"></i><b style="color:var(--ink)">${esc(d.run)}</b>&nbsp;${esc(runLabel(d))}, ${d.n_workers ?? '?'} workers · DiD ${d.change == null ? '–' : sgn(100 * d.change)} · employment ${d.emp_start.toFixed(2)} → ${d.emp_end.toFixed(2)}</span>`).join('');
 }
 
 /* ---------- Experiment 1 ---------- */
@@ -951,6 +1078,7 @@ const f2 = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(2);
 $('sform').onsubmit = async e => {
   e.preventDefault();
   const body = { model: $('smodel').value, n_personas: +$('spersonas').value, seed: +$('sseed').value, synthetic_personas: $('ssyn').checked };
+  $('ssyn').dataset.ran = body.synthetic_personas ? '1' : '0';
   $('sstart').disabled = true; $('sstatus').className = 'status'; $('sstatus').textContent = 'Starting…'; $('sbar').style.width = '0'; $('stiles').replaceChildren();
   try {
     const st = await api('/experiments/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -964,7 +1092,12 @@ async function pollSurvey(id, total, model) {
     catch (err) { $('sstatus').className = 'status err'; $('sstatus').textContent = err.message; break; }
     $('sbar').style.width = (100 * st.rounds_done / total) + '%';
     $('sstatus').textContent = `${id} · ${st.status} · persona ${st.rounds_done} of ${total}`;
-    drawQuestions($('sq'), d.distribution, d.human, model);
+    const mock = HEALTH && HEALTH.llm_backend === 'mock', syn = $('ssyn').dataset.ran === '1';
+    drawQuestions($('sq'), d.distribution, d.human, model + (mock ? ' (mock answers)' : ''));
+    if (mock || syn) {
+      $('sdemo').innerHTML = `<b>Demo</b><span>${[syn ? 'synthetic personas, not real Pew respondents' : '', mock ? `example answers from the test model; the LLM backend is mock, so ${esc(model)} did not answer` : ''].filter(Boolean).join(' · ')}. These are not experiment results.</span>`;
+      $('sdemo').classList.remove('hidden');
+    } else $('sdemo').classList.add('hidden');
     $('stiles').innerHTML = [
       ['a', 'Answers collected', d.answers.toLocaleString()],
       ['b', 'Valid answers', d.valid == null ? '–' : pct(d.valid)],
@@ -981,7 +1114,7 @@ async function pollSurvey(id, total, model) {
 async function loadSavedSurveys() {
   try { savedSurveys = await api('/results/survey'); } catch (e) { savedSurveys = []; }
   const sel = $('srun'), keep = sel.value; sel.replaceChildren();
-  savedSurveys.forEach((r, i) => sel.append(new Option(`${r.name} (${r.source || 'run'}, ${r.conditions.length} model${r.conditions.length > 1 ? 's' : ''})`, i)));
+  savedSurveys.forEach((r, i) => sel.append(new Option(`${r.demo ? 'Demo · ' : ''}${r.name} (${r.source || 'run'}${r.backend === 'mock' ? ', mock answers' : ''}, ${r.conditions.length} model${r.conditions.length > 1 ? 's' : ''})`, i)));
   if (keep && +keep < savedSurveys.length) sel.value = keep;
   sel.onchange = drawSavedSurvey; $('scond').onchange = drawSavedSurveyQs;
   drawSavedSurvey();
@@ -990,6 +1123,8 @@ function drawSavedSurvey() {
   const r = savedSurveys[+$('srun').value];
   if (!r) { $('stable').innerHTML = '<tr><td class="reason">No saved survey runs yet. Put run folders in <code>results/survey/</code>.</td></tr>'; $('scond').replaceChildren(); $('sqsaved').replaceChildren(); return; }
   const mx = Math.max(.01, ...r.conditions.map(c => c.jsd || 0));
+  $('sdemo2').classList.toggle('hidden', !r.demo);
+  if (r.demo) $('sdemo2').innerHTML = `<b>Demo</b><span>${r.source === 'synthetic' ? 'synthetic personas' : 'Pew personas'}${r.backend === 'mock' ? ' · answers from the test model (mock backend)' : r.backend ? '' : ' · answers may come from the test model (this run did not record its backend)'}. Not an experiment result.</span>`;
   $('stable').innerHTML = '<tr><th>Model</th><th class="num">Personas</th><th class="num">Seeds</th><th class="num">Valid</th><th>Distance to Pew (JSD)</th><th class="num">Optimism gap</th></tr>' +
     r.conditions.map(c => `<tr><td>${esc(c.condition)}</td><td class="num">${c.personas}</td><td class="num">${c.seeds}</td><td class="num">${pct(c.valid)}</td>
       <td>${c.jsd == null ? '–' : `<span class="jsdbar" style="width:${Math.round(110 * c.jsd / mx)}px"></span>${c.jsd.toFixed(3)}`}</td>
@@ -1002,7 +1137,7 @@ function drawSavedSurvey() {
 function drawSavedSurveyQs() {
   const r = savedSurveys[+$('srun').value]; if (!r) return;
   const c = r.conditions.find(c => c.condition === $('scond').value) || r.conditions[0];
-  drawQuestions($('sqsaved'), c.distribution, r.human, c.condition);
+  drawQuestions($('sqsaved'), c.distribution, r.human, c.condition + (r.backend === 'mock' ? ' (mock answers)' : ''));
 }
 async function initSurvey() {
   try { QS = await api('/experiments/survey/questions'); } catch (e) { QS = []; }
@@ -1078,11 +1213,13 @@ function renderOverview() {
     ['var(--accent)', e1.setup.answers.toLocaleString('en-US'), 'survey answers from 5 models'],
     ['var(--emp)', '15 + 800', 'LLM runs and rule-based runs of the labor market'],
     ['var(--ref)', sgn(a.change), 'young-worker gap in the CPS, points'],
-    ['var(--did)', `${sgn(Math.min(...e2.conditions.map(c => c.did)), 0)} to ${sgn(Math.max(...e2.conditions.map(c => c.did)), 0)}`, 'the same gap in the LLM simulations'],
+    ['var(--did)', `${sgn(Math.min(...e2.conditions.map(c => c.did)), 0)} to ${sgn(Math.max(...e2.conditions.map(c => c.did)), 0)}`, 'the gap in the LLM runs, which count ages 22 to 25.0 as young'],
   ].map(([c, v, k]) => `<div class="stat" style="--c:${c}"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   dotci($('ovDid'), e2.conditions.map(c => ({ label: NAME[c.model], mean: c.did, ci: c.ci, color: COL(c.model), points: c.seeds }))
     .concat([{ label: 'Rule-based (200 seeds)', mean: e2.rule.did, ci: e2.rule.ci, color: COL('rule') }]),
     { W: 840, L: 180, refs: [{ x: a.change, label: `CPS ${sgn(a.change)}`, color: 'var(--m-cps)' }], aria: 'Young-worker gap change by model against the CPS' });
+  const r = e2.rule;
+  $('ovAge').innerHTML = `The CPS counts ages 22–25 in completed years. The saved LLM runs, and the rule baseline in this chart, count ages 22 to 25.0 (about ${Math.round(r.young)} of 500 workers instead of ${Math.round(r.young_fixed)}), because of a boundary bug fixed after the runs. For the rule model this moves the result by ${(r.did - r.did_fixed).toFixed(1)} points (${sgn(r.did)} → ${sgn(r.did_fixed)}), inside its interval; <strong>for the LLM runs the effect was not measured</strong>. Compared on the CPS definition: rule model ${sgn(r.did_fixed)}, CPS ${sgn(a.change)}, a gap of <strong>${(r.did_fixed - a.change).toFixed(1)} points</strong>.`;
   const m = Object.fromEntries(e1.models.map(r => [r.model, r])), d = Object.fromEntries(e2.conditions.map(r => [r.model, r]));
   const dec = Object.fromEntries(e2.decisions.map(r => [r.model, r]));
   const diff = (f, fam, k = 1) => f(`${fam}-instruct`) - f(`${fam}-base`);

@@ -36,21 +36,53 @@ def employment_level(m: pd.DataFrame) -> pd.Series:
     return e["employed"] / e["labor_force"]
 
 
+def run_meta(folder: Path) -> dict:
+    """Decision maker, exposure measure, seed and size of a saved run. Read from the run's own summary.json
+    (written by every run, from the scripts or the web interface); the folder name is only a fallback for
+    folders without one."""
+    folder = Path(folder)
+    k = RUN_NAME.match(folder.name)
+    meta = {"policy": None, "exposure": None, "seed": None, "n_workers": None, "status": None, "started": None}
+    if k:
+        meta |= {"policy": k["policy"], "exposure": k["exposure"], "seed": k["seed"]}
+        n = re.search(r"_n(\d+)_s\d+$", folder.name)
+        meta["n_workers"] = int(n.group(1)) if n else None
+    f = folder / "summary.json"
+    if f.exists():
+        try:
+            s = json.loads(f.read_text())
+        except ValueError:
+            s = {}
+        c = s.get("config") or {}
+        pol = s.get("policy")
+        if pol:
+            meta["policy"] = pol.split(":", 1)[1] if pol.startswith("llm:") else pol
+        meta["exposure"] = c.get("exposure_source", meta["exposure"])
+        meta["seed"] = str(c["seed"]) if c.get("seed") is not None else meta["seed"]
+        meta["n_workers"] = c.get("n_workers", meta["n_workers"])
+        meta["status"], meta["started"] = s.get("status"), s.get("started")
+    if folder.name.startswith("sim-"):
+        meta["source"] = "web"
+    extra = folder / "run.json"            # written by the web interface: where the run came from, LLM backend
+    if extra.exists():
+        try:
+            meta |= {k: v for k, v in json.loads(extra.read_text()).items() if k in ("source", "backend")}
+        except ValueError:
+            pass
+    return meta
+
+
 def run_summary(folder: Path) -> dict | None:
-    """One saved run folder -> its name parts, status, DiD and employment level (None if no metrics.csv)."""
+    """One saved run folder -> its settings, status, DiD and employment level (None if no metrics.csv)."""
     folder = Path(folder)
     f = folder / "metrics.csv"
     if not f.exists():
         return None
     m = pd.read_csv(f)
-    k = RUN_NAME.match(folder.name)
-    meta = k.groupdict() if k else {"policy": None, "exposure": None, "seed": None}
-    status = None
-    if (folder / "summary.json").exists():
-        status = json.loads((folder / "summary.json").read_text()).get("status")
+    meta = run_meta(folder)
     lvl = employment_level(m)
     young = m[(m["age_group"] == m["age_group"].min()) & (m["quarter"] == START)]["labor_force"].sum()
-    return {"run": folder.name, **meta, "status": status, "young_workers": int(young),
+    return {"run": folder.name, **meta, "young_workers": int(young),
             "emp_start": float(lvl.iloc[0]), "emp_end": float(lvl.iloc[-1])} | summarise(did_series(m))
 
 

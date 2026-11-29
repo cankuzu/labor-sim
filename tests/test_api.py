@@ -117,3 +117,36 @@ def test_project_page_data(occ, monkeypatch):
     html = c.get("/").text
     for tab in ("overview", "exp1", "exp2", "baselines", "method", "reports"):
         assert f'data-tab="{tab}"' in html
+
+
+def test_web_run_can_be_reopened_from_saved_results(occ, monkeypatch, tmp_path):
+    """A run started from the web interface (id 'sim-...') is listed with its settings and can be opened again."""
+    monkeypatch.setitem(main.cfg()["paths"], "results", str(tmp_path))
+    monkeypatch.delenv("LABOR_SIM_RESULTS", raising=False)
+    c = _client(occ, monkeypatch)
+    rid = c.post("/simulations", json={"policy": "rule", "exposure_source": "anthropic", "n_workers": 120, "seed": 7}).json()["id"]
+    _wait(c, rid)
+    runs = c.get("/results/simulations").json()
+    mine = [r for r in runs if r["run"] == rid]
+    assert mine and mine[0]["policy"] == "rule" and mine[0]["exposure"] == "anthropic"
+    assert mine[0]["seed"] == "7" and mine[0]["n_workers"] == 120 and mine[0]["source"] == "web"
+    one = c.get(f"/results/simulations/{rid}")
+    assert one.status_code == 200 and len(one.json()["employment_by_quarter"]) == 13
+    groups = c.get("/results/compare").json()["groups"]
+    assert any(g["policy"] == "rule" and g["exposure"] == "anthropic" and g["n_workers"] == 120 for g in groups)
+    assert c.get("/results/simulations/..%2Fetc").status_code == 404
+
+
+def test_cps_falls_back_to_published_summary(occ, monkeypatch, tmp_path):
+    monkeypatch.setitem(main.cfg()["paths"], "processed", str(tmp_path))     # no target tables here
+    c = _client(occ, monkeypatch)
+    t = c.get("/targets/cps?exposure=anthropic").json()
+    assert t and "summary" in t["source"] and -0.05 < t["change"] < 0
+
+
+def test_survey_without_pew_file_asks_for_synthetic(occ, monkeypatch, tmp_path):
+    monkeypatch.setitem(main.cfg()["paths"], "raw", str(tmp_path))
+    c = _client(occ, monkeypatch)
+    assert c.get("/health").json()["pew_available"] is False
+    r = c.post("/experiments/survey", json={"n_personas": 2})
+    assert r.status_code == 400 and "Synthetic" in r.json()["detail"]

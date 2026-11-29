@@ -169,8 +169,9 @@ Found in a code review on 29 Nov 2026 and fixed in the code; the saved LLM runs 
 
 - **Young-group boundary.** Simulated ages are fractional, and the old test `age <= 25` counted a 25.5-year-old
   as 26+. The group is now `22 <= age < 26` everywhere (`is_young`). The 15 saved LLM runs (Nov 2026) used the old
-  test, so their young group is ages 22–25.0, about 40 of 500 workers instead of about 51. That is a subset of the
-  intended group chosen by age within the band, so it adds noise rather than a shift. The rule baseline run with
+  test, so their young group is ages 22–25.0, about 40 of 500 workers instead of about 51. Workers aged 25.0 to 26 therefore sit
+  in the older group. For the rule model this changes the gap by 1.3 points (see below), inside its interval; for
+  the LLM runs the effect was not measured. The rule baseline run with
   the same old test reproduces the reported values exactly (+16.2 Anthropic, 200 seeds), so LLM and rule runs are
   compared on the same definition; with the corrected test the rule baseline gives +14.9. Employment levels are not
   affected. A re-run (about 9 h on an L4) would give the full young group and the hiring funnel below.
