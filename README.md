@@ -26,12 +26,13 @@ Five model conditions: Llama-3.1-8B base/instruct, Mistral-7B v0.2 base/instruct
   about AI at work, but are more pessimistic about job opportunities, and they exaggerate differences between
   education and industry groups 1.6–5.7 times.
 - **Experiment 2 (simulation).** In the CPS, young workers in the most exposed occupations lost only a little
-  ground between 2022Q4 and 2025 (difference-in-differences change −1.5 points, Anthropic exposure quintiles). The LLM runs range from −24 to
-  +54 points and employment falls in every LLM condition (to 0.30–0.84) while the CPS stays near 0.96. In both
+  ground between 2022Q4 and 2025 (difference-in-differences change −2.4 points, Anthropic exposure quintiles; −2.7 when only Census codes inside one
+  quintile are used). The LLM runs range from −24 to
+  +54 points, measured with an age boundary that left out part of the young group (see Known issues) and employment falls in every LLM condition (to 0.30–0.84) while the CPS stays near 0.96. In both
   families the instruct model ends lower than its base model in all three seeds, delays more and prefers
   experienced workers more often.
-- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +16 points on its own with the
-  Anthropic measure (+0.6 with AIOE), which is a property of the engine and the exposure ranking. The Random Forest predicts 2022–2025 occupation employment change only slightly
+- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +15 points on its own with the
+  Anthropic measure (+0.2 with AIOE; 200 seeds), which is a property of the engine and the exposure ranking. The Random Forest predicts 2022–2025 occupation employment change only slightly
   better than the median (MAE 0.114 vs 0.121).
 
 ## Quick start (no GPU needed)
@@ -40,7 +41,7 @@ Five model conditions: Llama-3.1-8B base/instruct, Mistral-7B v0.2 base/instruct
 pip install -r requirements.txt
 python scripts/download_data.py --only github   # about 2 minutes, no accounts
 python scripts/build_occupations.py
-python -m pytest -q                              # 26 tests
+python -m pytest -q                              # 32 tests
 
 # dry runs with the mock LLM
 python scripts/run_survey.py --backend mock --synthetic --n 30 --seeds 1
@@ -133,6 +134,26 @@ A run is only compared with CPS targets built from the same exposure measure.
 - **Invalid LLM answers** are retried (`max_retries`); if still invalid, the rule decision is used and the
   record is flagged `valid: false`, so the invalid-answer rate can be reported.
 - Every run writes one JSON per quarter plus `metrics.csv` and `cells.csv`.
+
+## Known issues
+
+Found in a code review on 29 Nov 2026 and fixed in the code; the saved LLM runs predate two of the fixes.
+
+- **Young-group boundary.** Simulated ages are fractional, and the old test `age <= 25` counted a 25.5-year-old
+  as 26+. The group is now `22 <= age < 26` everywhere (`is_young`). The 15 saved LLM runs (Nov 2026) used the old
+  test, so their young group was about 40 of 500 workers instead of about 51; their DiD values are therefore not
+  directly comparable with the CPS and the rule baseline below and need a re-run (about 9 h on an L4).
+  Employment levels are not affected.
+- **One occupation grouping.** The simulation and the CPS targets now take their exposure quintiles from the same
+  SOC-level table (`labor_sim/data/groups.py`; ties ranked by SOC code, so file order does not matter). A Census
+  code takes the quintile holding most of its employment; `ipums_targets_<measure>_unanimous.csv` keeps only codes
+  whose occupations all sit in one quintile. The quintiles of the saved LLM runs are unchanged.
+- **CPS level.** The pooled employment rate now divides summed survey weights (`emp_w / pop_w`) instead of
+  weighting group rates by respondent counts. The level moved by less than 0.1 point (0.9642 to 0.9578).
+- **Hiring funnel.** `cells.csv` now has, per cell and quarter: `unemployed`, `u_search`, `u_upskill`,
+  `u_switch_occupation`, `switched_in`, `pool` (candidates when matching ran) and `filled`. The saved LLM runs do
+  not have these columns, so why planned hires stay unfilled in them (for example Mistral-instruct, about 600
+  planned and 21 filled) is inferred, not measured.
 
 ## Layout
 
