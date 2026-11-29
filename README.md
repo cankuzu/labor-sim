@@ -28,11 +28,12 @@ Five model conditions: Llama-3.1-8B base/instruct, Mistral-7B v0.2 base/instruct
 - **Experiment 2 (simulation).** In the CPS, young workers in the most exposed occupations lost only a little
   ground between 2022Q4 and 2025 (difference-in-differences change −2.4 points, Anthropic exposure quintiles; −2.7 when only Census codes inside one
   quintile are used). The LLM runs range from −24 to
-  +54 points, measured with an age boundary that left out part of the young group (see Known issues) and employment falls in every LLM condition (to 0.30–0.84) while the CPS stays near 0.96. In both
+  +54 points (young = ages 22–25.0 in these runs, see Known issues) and employment falls in every LLM condition (to 0.30–0.84) while the CPS stays near 0.96. In both
   families the instruct model ends lower than its base model in all three seeds, delays more and prefers
   experienced workers more often.
-- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +15 points on its own with the
-  Anthropic measure (+0.2 with AIOE; 200 seeds), which is a property of the engine and the exposure ranking. The Random Forest predicts 2022–2025 occupation employment change only slightly
+- **Baselines.** The rule-based model keeps employment at 0.93 but moves the DiD by +16 points on its own with the
+  Anthropic measure (+0.6 with AIOE; 200 seeds, same age boundary as the LLM runs; +14.9 and +0.2 with the corrected
+  boundary), which is a property of the engine and the exposure ranking. The Random Forest predicts 2022–2025 occupation employment change only slightly
   better than the median (MAE 0.114 vs 0.121).
 
 ## Quick start (no GPU needed)
@@ -141,9 +142,11 @@ Found in a code review on 29 Nov 2026 and fixed in the code; the saved LLM runs 
 
 - **Young-group boundary.** Simulated ages are fractional, and the old test `age <= 25` counted a 25.5-year-old
   as 26+. The group is now `22 <= age < 26` everywhere (`is_young`). The 15 saved LLM runs (Nov 2026) used the old
-  test, so their young group was about 40 of 500 workers instead of about 51; their DiD values are therefore not
-  directly comparable with the CPS and the rule baseline below and need a re-run (about 9 h on an L4).
-  Employment levels are not affected.
+  test, so their young group is ages 22–25.0, about 40 of 500 workers instead of about 51. That is a subset of the
+  intended group chosen by age within the band, so it adds noise rather than a shift. The rule baseline run with
+  the same old test reproduces the reported values exactly (+16.2 Anthropic, 200 seeds), so LLM and rule runs are
+  compared on the same definition; with the corrected test the rule baseline gives +14.9. Employment levels are not
+  affected. A re-run (about 9 h on an L4) would give the full young group and the hiring funnel below.
 - **One occupation grouping.** The simulation and the CPS targets now take their exposure quintiles from the same
   SOC-level table (`labor_sim/data/groups.py`; ties ranked by SOC code, so file order does not matter). A Census
   code takes the quintile holding most of its employment; `ipums_targets_<measure>_unanimous.csv` keeps only codes
