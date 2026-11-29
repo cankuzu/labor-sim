@@ -249,7 +249,8 @@ def test_indeed_sector_exposure_uses_employment_weights():
 def test_cps_summary_refuses_other_or_unknown_exposure(tmp_path):
     import pandas as pd
     from labor_sim.sim.compare import cps_summary
-    rows = [{"quarter": q, "age_group": a, "quintile": k, "employment_rate": 0.9, "n": 100}
+    rows = [{"quarter": q, "age_group": a, "quintile": k, "employment_rate": 0.9, "n": 100,
+             "emp_w": 90.0, "pop_w": 100.0}
             for q in ("2022Q4", "2025Q1") for a in ("22-25", "26+") for k in range(1, 6)]
     unlabelled = tmp_path / "ipums_targets.csv"
     pd.DataFrame(rows).to_csv(unlabelled, index=False)
@@ -258,3 +259,62 @@ def test_cps_summary_refuses_other_or_unknown_exposure(tmp_path):
     assert cps_summary(unlabelled, "anthropic") is None      # measure unknown: not comparable
     assert cps_summary(labelled, "eloundou") is None         # other measure: not comparable
     assert cps_summary(labelled, "anthropic")["exposure"] == "anthropic"
+
+
+def test_young_group_is_completed_years_22_to_25():
+    from labor_sim.sim.agents import Worker, is_young
+    for age, young in [(22.0, True), (25.0, True), (25.5, True), (25.99, True), (26.0, False), (40.2, False)]:
+        assert is_young(age, 25) is young
+        w = Worker(0, age, "11-1011", "x", "11-q1", 0.0)
+        assert w.age_group(25) == ("22-25" if young else "26+")
+
+
+def test_cps_age_group_matches_simulation_boundary():
+    import pandas as pd
+    from labor_sim.data.validation import ipums_targets
+    rows = [{"YEAR": 2023, "MONTH": 1, "CPSIDP": i, "AGE": a, "EMPSTAT": 10, "OCC": 1, "WTFINL": 1.0}
+            for i, a in enumerate([22, 25, 26, 40])]
+    ce = pd.DataFrame({"census_occ": [1], "quintile": [3]})
+    t = ipums_targets(pd.DataFrame(rows), ce, 25).set_index("age_group")
+    assert t.loc["22-25", "n"] == 2 and t.loc["26+", "n"] == 2
+
+
+def test_cps_level_uses_survey_weights_not_respondent_counts(tmp_path):
+    import pandas as pd
+    from labor_sim.data.validation import ipums_targets
+    from labor_sim.sim.compare import cps_summary
+    # two groups, equal respondents; group A represents 9x the population of group B
+    rows = [{"YEAR": 2022, "MONTH": 10, "CPSIDP": i * 10 + j, "AGE": age, "EMPSTAT": e, "OCC": occ, "WTFINL": w}
+            for age in (23, 40) for j in range(2)
+            for i, (e, occ, w) in enumerate([(10, 1, 9.0)] * 5 + [(20, 2, 1.0)] * 5)]
+    ce = pd.DataFrame({"census_occ": [1, 2], "quintile": [1, 5]})
+    t = ipums_targets(pd.DataFrame(rows), ce, 25)
+    t.insert(0, "exposure", "anthropic")
+    f = tmp_path / "ipums_targets_anthropic.csv"
+    t.to_csv(f, index=False)
+    assert abs(cps_summary(f, "anthropic")["emp_start"] - 0.9) < 1e-9     # respondent-count weighting would give 0.5
+
+
+def test_simulation_and_cps_use_the_same_quintiles(occ):
+    import pandas as pd
+    from labor_sim.data.groups import census_groups, occupation_groups
+    from labor_sim.sim.engine import Simulation, SimConfig
+    g = occupation_groups(occ, "eloundou")
+    shuffled = occ.sample(frac=1, random_state=1)                       # row order must not matter
+    assert (occupation_groups(shuffled, "eloundou")["quintile"].values == g["quintile"].values).all()
+    sim = Simulation(occ, SimConfig(n_workers=50, seed=1, exposure_source="eloundou"))
+    sq = sim.occ.set_index("soc")["quintile"]
+    assert (sq == g.set_index("soc")["quintile"].reindex(sq.index)).all()
+    xw = pd.DataFrame({"census_occ": [1, 1, 2], "soc": [g["soc"][0], g["soc"][1], g["soc"][2]]})
+    cg = census_groups(g, xw).set_index("census_occ")
+    assert cg.loc[2, "quintile"] == g["quintile"][2] and cg.loc[2, "share"] == 1.0
+
+
+def test_hiring_funnel_is_logged_and_consistent(occ):
+    from labor_sim.sim.engine import Simulation, SimConfig
+    res = Simulation(occ, SimConfig(n_workers=120, seed=3, exposure_source="eloundou", end_quarter="2023Q4")).run()
+    c = res.cells_frame()
+    assert {"unemployed", "u_search", "u_upskill", "u_switch_occupation", "switched_in", "pool", "filled"} <= set(c.columns)
+    assert (c["u_search"] + c["u_upskill"] + c["u_switch_occupation"] == c["unemployed"]).all()
+    assert (c["filled"] <= c["pool"]).all() and (c["filled"] <= c["hire"].fillna(0)).all()
+    assert c["filled"].sum() > 0

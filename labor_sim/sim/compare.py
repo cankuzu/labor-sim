@@ -73,8 +73,11 @@ def cps_summary(targets: Path, exposure: str | None = None) -> dict | None:
     if exposure and ("exposure" not in t or t["exposure"].iloc[0] != exposure):
         return None   # a table without its measure (built before Nov 2026) may use other quintiles
     t = t[t["quarter"] >= START]
-    lvl = t.assign(e=t["employment_rate"] * t["n"]).groupby("quarter")[["e", "n"]].sum()
-    lvl = lvl["e"] / lvl["n"]
+    if {"emp_w", "pop_w"} <= set(t.columns):      # pooled with survey weights: sum(employed weights) / sum(weights)
+        lvl = t.groupby("quarter")[["emp_w", "pop_w"]].sum()
+        lvl = lvl["emp_w"] / lvl["pop_w"]
+    else:                                          # tables built before 29 Nov 2026 lack the weight sums
+        return None
     src = t["exposure"].iloc[0] if "exposure" in t else None
     return {"source": "IPUMS CPS", "exposure": src, "emp_start": float(lvl.iloc[0]), "emp_end": float(lvl.iloc[-1])} | \
         summarise(did_series(t, q="quintile"))

@@ -56,9 +56,15 @@ def main(argv=None) -> int:
         xw["soc"] = xw["soc"].str[:7]
         for src in sources:
             # quintiles must come from the same exposure measure as the simulation runs they are compared with
-            t = ipums_targets(cps, occupation_exposure_for_census(occ, xw, src), cfg["simulation"]["young_age_max"])
+            cg = occupation_exposure_for_census(occ, xw, src)
+            t = ipums_targets(cps, cg, cfg["simulation"]["young_age_max"])
             t.insert(0, "exposure", src)
             t.to_csv(proc / f"ipums_targets_{src}.csv", index=False)
+            # sensitivity: only Census codes whose SOC occupations all sit in one quintile
+            u = ipums_targets(cps, cg[cg["share"] >= 0.999], cfg["simulation"]["young_age_max"])
+            u.insert(0, "exposure", src)
+            u.to_csv(proc / f"ipums_targets_{src}_unanimous.csv", index=False)
+            print(f"  {src}: {len(cg)} Census codes, {(cg['share'] < 0.999).sum()} span more than one quintile")
             if src == main_src:
                 t.to_csv(proc / "ipums_targets.csv", index=False)
             print(f"IPUMS ({src}): {len(t)} rows written")

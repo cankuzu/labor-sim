@@ -27,20 +27,10 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from labor_sim.sim.agents import Employer, Worker
+from labor_sim.data.groups import SOC_MAJOR, employment_column, occupation_groups
+from labor_sim.sim.agents import Employer, Worker, is_young
 from labor_sim.sim.policies import RulePolicy
 
-SOC_MAJOR = {
-    "11": "Management", "13": "Business and financial operations", "15": "Computer and mathematical",
-    "17": "Architecture and engineering", "19": "Life, physical and social science",
-    "21": "Community and social service", "23": "Legal", "25": "Educational instruction and library",
-    "27": "Arts, design, entertainment, sports and media", "29": "Healthcare practitioners and technical",
-    "31": "Healthcare support", "33": "Protective service", "35": "Food preparation and serving",
-    "37": "Building and grounds cleaning and maintenance", "39": "Personal care and service",
-    "41": "Sales and related", "43": "Office and administrative support", "45": "Farming, fishing and forestry",
-    "47": "Construction and extraction", "49": "Installation, maintenance and repair",
-    "51": "Production", "53": "Transportation and material moving",
-}
 # Rough age structure of the US workforce aged 22-64 (bands and shares; adjust to CPS if needed)
 AGE_BANDS = [((22, 25), 0.09), ((26, 34), 0.21), ((35, 44), 0.22), ((45, 54), 0.21), ((55, 64), 0.27)]
 
@@ -120,13 +110,14 @@ class Simulation:
         pcol = f"pctl_{src}"
         if pcol not in occ:
             raise KeyError(f"exposure source '{src}' not in occupation table (missing {pcol})")
-        emp_col = sorted(c for c in occ.columns if c.startswith("emp_") and c[4:].isdigit())[0]
+        emp_col = employment_column(occ)
         o = occ[["soc", "title", pcol, emp_col] + (["automation_share"] if "automation_share" in occ else [])].copy()
         o = o.dropna(subset=[pcol, emp_col])
         o["soc"] = o["soc"].astype(str)
         o["major_group"] = o["soc"].str[:2]
         o = o[o["major_group"].isin(SOC_MAJOR)]
-        o["quintile"] = pd.qcut(o[pcol].rank(method="first"), 5, labels=[1, 2, 3, 4, 5]).astype(int)
+        # quintiles come from the table shared with the CPS targets (ties ranked by SOC code)
+        o = o.merge(occupation_groups(occ, src)[["soc", "quintile"]], on="soc", how="left")
         o["cell"] = o["major_group"] + "-q" + o["quintile"].astype(str)
         o = o.rename(columns={pcol: "exposure", emp_col: "employment"})
         if "automation_share" not in o:
@@ -177,7 +168,7 @@ class Simulation:
     def step(self, t: int) -> dict:
         q = self.quarters[t]
         c = self.cfg
-        young = lambda w: w.age <= c.young_age_max  # noqa: E731
+        young = lambda w: is_young(w.age, c.young_age_max)  # noqa: E731
         by_cell: dict[str, list[Worker]] = defaultdict(list)
         for w in self.workers:
             by_cell[w.cell].append(w)
@@ -260,6 +251,10 @@ class Simulation:
                     flows[("layoff", w.cell, w.age_group(c.young_age_max))] += 1
 
         # worker decisions
+        funnel: dict[str, Counter] = defaultdict(Counter)   # per cell: where planned hires are lost
+        for w in self.workers:
+            if not w.employed:
+                funnel[w.cell]["unemployed"] += 1
         ask_llm = t % max(1, c.llm_worker_decisions_every) == 0
         searching: list[Worker] = []
         current = list(self.workers)
@@ -276,6 +271,8 @@ class Simulation:
                 wd = self.policy.worker(w, caps[w.cell], e.adopted_ai, q)
             else:
                 wd = RulePolicy.worker(self.policy, w, caps[w.cell], e.adopted_ai, q)
+            if not w.employed:
+                funnel[w.cell]["u_" + wd.action] += 1       # unemployed workers' choice, in the cell they were in
             if wd.action == "adopt_ai":
                 w.ai_adopter = True
             elif wd.action == "upskill":
@@ -286,6 +283,7 @@ class Simulation:
                 w.soc, w.title, w.cell, w.experience = row["soc"], row["title"], row["cell"], 0.0
                 w.remember(f"{q}: retrained as {row['title'].lower()}")
                 flows[("switch", w.cell, w.age_group(c.young_age_max))] += 1
+                funnel[w.cell]["switched_in"] += 1
                 searching.append(w)
             elif wd.action == "search":
                 searching.append(w)
@@ -297,6 +295,7 @@ class Simulation:
         for cell, d in decisions.items():
             pool = [w for w in searching if w.cell == cell and not w.employed]
             e = self.employers[cell]
+            funnel[cell]["pool"] = len(pool)
             for _ in range(d.hire):
                 if not pool:
                     e.open_vacancies += 1  # unfilled: stays open
@@ -307,15 +306,16 @@ class Simulation:
                 w.employed, w.quarters_unemployed = True, 0
                 w.remember(f"{q}: hired")
                 flows[("hire", cell, w.age_group(c.young_age_max))] += 1
+                funnel[cell]["filled"] += 1
                 hires_log.append(w.wid)
         for w in self.workers:
             if not w.employed:
                 w.quarters_unemployed += 1
 
-        return self._record(t, q, caps, decisions, flows, start_state, searching)
+        return self._record(t, q, caps, decisions, flows, start_state, searching, funnel)
 
     # ------------------------------------------------------------------ metrics
-    def _record(self, t, q, caps, decisions, flows, start_state, searching) -> dict:
+    def _record(self, t, q, caps, decisions, flows, start_state, searching, funnel=None) -> dict:
         c = self.cfg
         groups = []
         searching_ids = {w.wid for w in searching}
@@ -338,9 +338,16 @@ class Simulation:
         for cell, e in self.employers.items():
             ws = [w for w in self.workers if w.cell == cell]
             d = decisions.get(cell)
+            f = (funnel or {}).get(cell, {})
             cells.append({"cell": cell, "major_group": e.major_group, "quintile": e.quintile,
                           "capability": round(caps[cell], 4), "employed": sum(w.employed for w in ws),
                           "adopted_ai": e.adopted_ai,
+                          # hiring funnel: planned hires = hire; unemployed in the cell at the start of worker
+                          # decisions; what they chose (u_*); workers who retrained into the cell; candidates in
+                          # the pool when matching ran; positions filled
+                          "unemployed": f.get("unemployed", 0),
+                          **{f"u_{a}": f.get(f"u_{a}", 0) for a in ("search", "upskill", "switch_occupation")},
+                          "switched_in": f.get("switched_in", 0), "pool": f.get("pool", 0), "filled": f.get("filled", 0),
                           **({"hire": d.hire, "delay": d.delay, "augment": d.augment, "layoffs": d.layoffs,
                               "prefer": d.prefer, "reason": d.reason, "valid": d.valid} if d else {})})
         rnd = {"round": t, "quarter": q, "n_workers": len(self.workers),

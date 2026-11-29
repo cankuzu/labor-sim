@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from labor_sim.data.groups import census_groups, occupation_groups
+
 CHATGPT_RELEASE = pd.Timestamp("2022-11-30")
 EMPLOYED = {10, 12}
 UNEMPLOYED = {20, 21, 22}
@@ -28,12 +30,8 @@ def _quarter(year: pd.Series, month: pd.Series) -> pd.Series:
 
 
 def occupation_exposure_for_census(occ: pd.DataFrame, crosswalk: pd.DataFrame, source: str) -> pd.DataFrame:
-    """Average exposure percentile per Census occupation code."""
-    col = f"pctl_{source}"
-    m = crosswalk.merge(occ[["soc", col]], on="soc", how="inner").dropna(subset=[col])
-    out = m.groupby("census_occ", as_index=False)[col].mean()
-    out["quintile"] = pd.qcut(out[col].rank(method="first"), 5, labels=[1, 2, 3, 4, 5]).astype(int)
-    return out
+    """Exposure quintile per Census occupation code, from the same SOC-level table the simulation uses."""
+    return census_groups(occupation_groups(occ, source), crosswalk)
 
 
 def ipums_targets(cps: pd.DataFrame, census_exposure: pd.DataFrame, young_max: int = 25) -> pd.DataFrame:
@@ -44,7 +42,8 @@ def ipums_targets(cps: pd.DataFrame, census_exposure: pd.DataFrame, young_max: i
     """
     cps = cps.rename(columns=str.upper)
     df = cps[(cps["AGE"] >= 22) & (cps["AGE"] <= 64)].copy()
-    df["age_group"] = np.where(df["AGE"] <= young_max, f"22-{young_max}", f"{young_max + 1}+")
+    # CPS age is in completed years: the same group as is_young() in the simulation (22 <= age < young_max + 1)
+    df["age_group"] = np.where(df["AGE"] < young_max + 1, f"22-{young_max}", f"{young_max + 1}+")
     df = df.merge(census_exposure.rename(columns={"census_occ": "OCC"}), on="OCC", how="inner")
     df["employed"] = df["EMPSTAT"].isin(EMPLOYED)
     df["unemployed"] = df["EMPSTAT"].isin(UNEMPLOYED)
@@ -59,8 +58,14 @@ def ipums_targets(cps: pd.DataFrame, census_exposure: pd.DataFrame, young_max: i
     def wmean(g: pd.DataFrame, col: str) -> float:
         return float(np.average(g[col], weights=g[w])) if w else float(g[col].mean())
 
-    stock = df.groupby(["quarter", "age_group", "quintile"]).apply(
-        lambda g: pd.Series({"employment_rate": wmean(g, "employed"), "n": len(g)}), include_groups=False)
+    def stock_row(g: pd.DataFrame) -> pd.Series:
+        # emp_w and pop_w (sums of survey weights) let any set of groups be pooled without losing the weights:
+        # the pooled employment rate is sum(emp_w) / sum(pop_w), not an average weighted by respondent counts
+        wt = g[w] if w else pd.Series(1.0, index=g.index)
+        return pd.Series({"employment_rate": wmean(g, "employed"), "n": len(g),
+                          "emp_w": float((wt * g["employed"]).sum()), "pop_w": float(wt.sum())})
+
+    stock = df.groupby(["quarter", "age_group", "quintile"]).apply(stock_row, include_groups=False)
     find = flows.groupby(["quarter", "age_group", "quintile"]).apply(
         lambda g: pd.Series({"job_finding_rate": wmean(g, "employed_next"), "n_flows": len(g)}), include_groups=False)
     return stock.join(find, how="left").reset_index()
