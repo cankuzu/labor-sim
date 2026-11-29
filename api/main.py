@@ -1,7 +1,8 @@
 """FastAPI service for the labor market simulator.
 
     uvicorn api.main:app --reload
-    open http://localhost:8000/docs
+    open http://localhost:8000          (web interface)
+    open http://localhost:8000/docs     (API documentation)
 
 Long runs execute in a background thread; results are written per round to
 results/ and kept in memory for the lifetime of the server.
@@ -21,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 
 from api.schemas import Comparison, Metrics, Round, RunStatus, SavedRun, SimulationRequest, SurveyRequest
 from labor_sim.config import load_config, resolve
@@ -300,6 +302,12 @@ async def simulation_live(ws: WebSocket, rid: str) -> None:
     except WebSocketDisconnect:
         return
     await ws.close()
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    """The web interface: start a run and watch it quarter by quarter, and compare saved runs with the CPS."""
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
 @app.get("/health", tags=["Service"])

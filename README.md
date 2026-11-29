@@ -52,7 +52,7 @@ python scripts/compare_simulation.py            # DiD per run, and the CPS value
 python scripts/run_baselines.py                 # Random Forest
 
 # API
-uvicorn api.main:app --reload                   # then open http://localhost:8000/docs
+uvicorn api.main:app --reload                   # web interface: http://localhost:8000 · API docs: /docs
 ```
 
 ## Running with real models
@@ -76,6 +76,19 @@ uvicorn api.main:app --reload                   # then open http://localhost:800
    ```
    Runs are deterministic for a seed and model tag, and finished runs are skipped, so the same command can be
    started again after a disconnect.
+
+## Web interface
+
+`uvicorn api.main:app --reload`, then open http://localhost:8000. The page
+
+- starts a run (rule-based, or an LLM through Ollama) with any exposure measure, worker count and seed, and draws the
+  employment rate and the young-worker DiD quarter by quarter, with the CPS value for the same measure;
+- shows each quarter's employer decisions and the hiring funnel (unemployed, searched, candidates, filled);
+- compares saved runs with the CPS: put run folders (for example the Colab `labor-sim-results/simulations/`) in
+  `results/simulations/`, or start the service with `LABOR_SIM_RESULTS=/path/to/folder`.
+
+A rule-based run takes a few seconds, so it works for a live demo without a GPU. Quarters arrive over the websocket
+(`uvicorn[standard]`); without a websocket library the page falls back to polling.
 
 ## API
 

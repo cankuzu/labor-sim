@@ -86,3 +86,10 @@ def test_saved_results(tmp_path, monkeypatch):
     assert c.get("/results/compare").json()["groups"][0]["runs"] == 2
     assert c.get("/results/simulations/not_a_run").status_code == 404
     assert c.get("/results/simulations/..%2F..%2Fetc").status_code == 404
+
+
+def test_web_interface_is_served(occ, monkeypatch):
+    r = _client(occ, monkeypatch).get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    for path in ("/simulations", "/results/compare", "/targets/cps", "/health"):
+        assert path in r.text          # the page talks to these endpoints
