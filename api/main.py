@@ -411,6 +411,15 @@ def index() -> FileResponse:
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
+@app.get("/project", tags=["Saved results"])
+def project_summary() -> FileResponse:
+    """Final numbers of both experiments and the baselines for the project page (built by scripts/build_project_page.py)."""
+    path = Path(__file__).parent / "static" / "project.json"
+    if not path.exists():
+        raise HTTPException(404, "project.json missing: run scripts/build_project_page.py")
+    return FileResponse(path, media_type="application/json")
+
+
 @app.get("/health", tags=["Service"])
 def health() -> dict:
     c = cfg()

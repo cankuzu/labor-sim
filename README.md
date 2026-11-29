@@ -87,7 +87,13 @@ uvicorn api.main:app --reload                   # web interface: http://localhos
 - compares saved runs with the CPS: put run folders (for example the Colab `labor-sim-results/simulations/`) in
   `results/simulations/`, or start the service with `LABOR_SIM_RESULTS=/path/to/folder`.
 
-The page has two tabs. **Experiment 2** (above) is the labor market simulation. **Experiment 1** runs the seven Pew
+The page is the project site: **Overview** (question, headline result, findings, base vs instruct), **Experiment 1**
+and **Experiment 2** (setup, all result charts, corrections, and a live run at the bottom), **Baselines** (rule model
+funnel, Random Forest, occupation-group comparison), **Method and data** and **Reports and code**, in light and dark
+mode. The result charts read `api/static/project.json`; refresh it after new runs with
+`python scripts/build_project_page.py --rule-legacy results/exp2/rule_by_exposure_legacy_boundary.csv`.
+
+The live part of **Experiment 2** is described above. The live part of **Experiment 1** runs the seven Pew
 questions for one model and persona sample, fills in the answer shares as the run goes, and lists saved survey runs
 from `results/survey/` (or `LABOR_SIM_SURVEY=/path`) with the distance to Pew and the optimism gap. The Pew
 comparison appears once `scripts/analyze_survey.py` has been run on a folder (it needs the Pew `.sav` file).
@@ -108,6 +114,9 @@ A rule-based run takes a few seconds, so it works for a live demo without a GPU.
 | GET | `/results/simulations/{run}` | one saved run: employment and DiD by quarter, employer decisions |
 | GET | `/results/compare` | saved runs grouped by model, next to the CPS value |
 | GET | `/targets/cps` | the CPS values used for comparison |
+| GET | `/experiments/survey/questions`, `/experiments/survey/{id}/distribution` | the Pew questions; answer shares of a survey run |
+| GET | `/results/survey` | saved survey runs with distance to Pew and optimism gap |
+| GET | `/project` | final numbers of both experiments for the project page |
 
 Saved runs are read from `results/simulations/`, or from the folder in the `LABOR_SIM_RESULTS` environment
 variable (for example the Drive folder with the Colab runs).

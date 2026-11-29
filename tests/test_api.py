@@ -107,3 +107,13 @@ def test_survey_endpoints_for_the_interface(occ, monkeypatch, tmp_path):
     assert c.get("/results/survey").status_code == 200
     html = c.get("/").text
     assert "/experiments/survey" in html and "/results/survey" in html
+
+
+def test_project_page_data(occ, monkeypatch):
+    c = _client(occ, monkeypatch)
+    d = c.get("/project").json()
+    assert {"exp1", "exp2", "baselines"} <= set(d)
+    assert len(d["exp2"]["conditions"]) == 5 and d["exp2"]["cps"]["anthropic"]["change"] < 0
+    html = c.get("/").text
+    for tab in ("overview", "exp1", "exp2", "baselines", "method", "reports"):
+        assert f'data-tab="{tab}"' in html
