@@ -84,7 +84,23 @@ td.pos { color: var(--emp); font-weight: 700; } td.neg { color: var(--bad); font
 code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-soft); color: var(--accent); padding: 1px 6px; border-radius: 5px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-.hidden { display: none; }
+.tabs { display: flex; gap: 6px; background: rgba(255,255,255,.14); padding: 5px; border-radius: 12px; width: max-content; max-width: 100%; margin-top: 22px; backdrop-filter: blur(6px); }
+.tab { background: transparent; box-shadow: none; color: rgba(255,255,255,.85); padding: 9px 18px; border-radius: 8px; font-weight: 600; }
+.tab:hover:not(:disabled) { transform: none; background: rgba(255,255,255,.12); filter: none; }
+.tab[aria-selected="true"] { background: #fff; color: var(--hero2); }
+.qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.q { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: linear-gradient(180deg, var(--panel), var(--accent-soft)); }
+.q h4 { margin: 0 0 10px; font-size: 14px; font-weight: 650; line-height: 1.35; }
+.bar { display: flex; height: 22px; border-radius: 7px; overflow: hidden; background: var(--grid); }
+.bar > div { height: 100%; min-width: 0; transition: width .35s; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; overflow: hidden; }
+.barlabel { font-size: 12px; color: var(--muted); margin: 8px 0 3px; display: flex; justify-content: space-between; }
+.barlabel:first-of-type { margin-top: 0; }
+.q .legend { margin-top: 10px; }
+.chk { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; padding-bottom: 9px; }
+.chk input { min-width: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.jsdbar { display: inline-block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--emp), var(--accent), var(--ref)); vertical-align: middle; margin-right: 8px; }
+.view { display: grid; gap: 22px; }
+.hidden { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 820px) {
   .heroin, main { padding-left: 16px; padding-right: 16px; }
@@ -92,19 +108,53 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-sof
   .panel { padding: 20px 16px; }
   .charts { grid-template-columns: 1fr; }
   .tiles { grid-template-columns: 1fr 1fr; }
+  .qgrid { grid-template-columns: 1fr; }
+  .tabs { width: 100%; } .tab { flex: 1; padding: 8px 6px; font-size: 13px; }
 }
 </style>
 </head>
 <body>
 <header class="hero"><div class="heroin">
   <div>
-    <h1>Labor market simulation with local LLM agents</h1>
-    <p class="sub">Experiment 2: 500 workers, 71 employer cells, quarterly from 2022Q4 to 2025Q4, compared with the CPS</p>
+    <h1>Simulating the labor market impact of generative AI with local LLM agents</h1>
+    <p class="sub" id="heroSub"></p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-1" aria-selected="false" data-tab="1">Experiment 1: Survey</button>
+      <button class="tab" role="tab" id="tab-2" aria-selected="true" data-tab="2">Experiment 2: Labor market</button>
+    </div>
   </div>
   <span class="pill" id="health">checking the service…</span>
 </div></header>
 
 <main>
+  <div id="view1" class="view hidden">
+  <section class="panel">
+    <h2>Ask the agents the Pew questions</h2>
+    <p class="sub">Each persona answers the seven AI-at-work questions from Pew wave 157. Answer shares fill in as the run goes. Real personas need the Pew file in <code>data/raw/pew/</code>; tick the box for a quick dry run.</p>
+    <form id="sform">
+      <label>Model <select id="smodel"></select></label>
+      <label>Personas <input id="spersonas" type="number" value="50" min="1" max="5000"></label>
+      <label>Seed <input id="sseed" type="number" value="1" min="0"></label>
+      <label class="chk"><input id="ssyn" type="checkbox"> Synthetic personas (dry run)</label>
+      <button id="sstart" type="submit">Start</button>
+    </form>
+    <div class="progress"><div id="sbar"></div></div>
+    <div class="status" id="sstatus"></div>
+    <div class="tiles" id="stiles"></div>
+    <div class="qgrid" id="sq"></div>
+  </section>
+  <section class="panel">
+    <h2>Saved survey runs</h2>
+    <p class="sub">Runs made with the scripts, read from <code>results/survey/</code>. Run <code>scripts/analyze_survey.py</code> on a folder to add the Pew comparison.</p>
+    <form onsubmit="return false">
+      <label>Run <select id="srun"></select></label>
+      <label>Model <select id="scond"></select></label>
+    </form>
+    <div class="tablewrap" style="margin-top:16px"><table id="stable"></table></div>
+    <div class="qgrid" id="sqsaved"></div>
+  </section>
+  </div>
+  <div id="view2" class="view">
   <section class="panel">
     <h2>Run the simulation</h2>
     <p class="sub">The rule-based model finishes in a few seconds. An LLM run needs Ollama running with the chosen model and takes 25 to 45 minutes.</p>
@@ -161,6 +211,7 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--accent-sof
     </form>
     <div id="saved"></div>
   </section>
+  </div>
 </main>
 
 <script>
@@ -233,7 +284,7 @@ async function init() {
   try {
     const h = await api('/health');
     $('health').innerHTML = `<b>●</b> service running · LLM backend: ${h.llm_backend}`;
-    for (const m of h.models) $('model').append(new Option(m, m));
+    for (const m of h.models) { $('model').append(new Option(m, m)); $('smodel').append(new Option(m, m)); }
   } catch (e) {
     $('health').innerHTML = `<b class="bad">●</b> service not reachable`;
   }
@@ -421,7 +472,107 @@ async function drawSaved() {
   $('saved').append(p);
 }
 
+/* ---------- tabs ---------- */
+const HERO = {
+  1: 'Experiment 1: 7 questions from the Pew wave 157 survey, answered by simulated workers, compared with 5,273 real ones',
+  2: 'Experiment 2: 500 workers, 71 employer cells, quarterly from 2022Q4 to 2025Q4, compared with the CPS'
+};
+function showTab(n) {
+  for (const k of [1, 2]) { $('view' + k).classList.toggle('hidden', k !== n); $('tab-' + k).setAttribute('aria-selected', k === n); }
+  $('heroSub').textContent = HERO[n];
+  try { localStorage.setItem('tab', n); } catch (e) {}
+  try { history.replaceState(null, '', '#exp' + n); } catch (e) {}
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(+b.dataset.tab));
+
+/* ---------- Experiment 1 ---------- */
+const OPT_COL = ['#4f46e5', '#0e9f8e', '#f2a20c', '#e0287d', '#8b5cf6', '#6b7280'];
+let QS = [], savedSurveys = [];
+const shortQ = t => t.replace('When you think about how AI may be used in the workplace in the future, do you generally feel ', 'Feel ').replace(/\?$/, '');
+
+function qCard(q, series) {            // series: [{name, dist: {label: share}}]
+  const d = document.createElement('div'); d.className = 'q';
+  const bars = series.map(s => {
+    const segs = q.options.map((o, i) => {
+      const v = (s.dist && s.dist[o]) || 0;
+      return `<div style="width:${(100 * v).toFixed(1)}%;background:${OPT_COL[i % OPT_COL.length]}" title="${esc(o)}: ${(100 * v).toFixed(1)}%">${v >= .09 ? Math.round(100 * v) + '%' : ''}</div>`;
+    }).join('');
+    return `<div class="barlabel"><span>${esc(s.name)}</span></div><div class="bar">${segs}</div>`;
+  }).join('');
+  d.innerHTML = `<h4>${esc(shortQ(q.text))}</h4>${bars}<div class="legend">${q.options.map((o, i) => `<span><i style="background:${OPT_COL[i % OPT_COL.length]}"></i>${esc(o)}</span>`).join('')}</div>`;
+  return d;
+}
+function drawQuestions(host, dist, human, name) {
+  host.replaceChildren(...QS.map(q => qCard(q, [{ name: name || 'Agents', dist: dist && dist[q.id] }].concat(human && human[q.id] ? [{ name: 'Pew, real workers', dist: human[q.id] }] : []))));
+}
+const f2 = v => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(2);
+
+$('sform').onsubmit = async e => {
+  e.preventDefault();
+  const body = { model: $('smodel').value, n_personas: +$('spersonas').value, seed: +$('sseed').value, synthetic_personas: $('ssyn').checked };
+  $('sstart').disabled = true; $('sstatus').className = 'status'; $('sstatus').textContent = 'Starting…'; $('sbar').style.width = '0'; $('stiles').replaceChildren();
+  try {
+    const st = await api('/experiments/survey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    pollSurvey(st.id, st.rounds_total || body.n_personas, body.model);
+  } catch (err) { $('sstatus').className = 'status err'; $('sstatus').textContent = err.message; $('sstart').disabled = false; }
+};
+async function pollSurvey(id, total, model) {
+  while (true) {
+    let st, d;
+    try { st = await api('/experiments/survey/' + id); d = await api(`/experiments/survey/${id}/distribution`); }
+    catch (err) { $('sstatus').className = 'status err'; $('sstatus').textContent = err.message; break; }
+    $('sbar').style.width = (100 * st.rounds_done / total) + '%';
+    $('sstatus').textContent = `${id} · ${st.status} · persona ${st.rounds_done} of ${total}`;
+    drawQuestions($('sq'), d.distribution, d.human, model);
+    $('stiles').innerHTML = [
+      ['a', 'Answers collected', d.answers.toLocaleString()],
+      ['b', 'Valid answers', d.valid == null ? '–' : pct(d.valid)],
+      ['c', 'Optimism, 4 feeling items', f2(d.optimism)],
+      ['d', 'Optimism, real workers', d.optimism_human == null ? '<small>not analysed yet</small>' : f2(d.optimism_human)],
+    ].map(([c, k, v]) => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+    if (st.status === 'finished') { $('sbar').style.width = '100%'; $('sstatus').textContent += ` · files in results/survey/${id}/`; break; }
+    if (st.status === 'failed') { $('sstatus').className = 'status err'; $('sstatus').textContent = 'The run failed: ' + (st.error || 'unknown error'); break; }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  $('sstart').disabled = false; loadSavedSurveys();
+}
+
+async function loadSavedSurveys() {
+  try { savedSurveys = await api('/results/survey'); } catch (e) { savedSurveys = []; }
+  const sel = $('srun'), keep = sel.value; sel.replaceChildren();
+  savedSurveys.forEach((r, i) => sel.append(new Option(`${r.name} (${r.source || 'run'}, ${r.conditions.length} model${r.conditions.length > 1 ? 's' : ''})`, i)));
+  if (keep && +keep < savedSurveys.length) sel.value = keep;
+  sel.onchange = drawSavedSurvey; $('scond').onchange = drawSavedSurveyQs;
+  drawSavedSurvey();
+}
+function drawSavedSurvey() {
+  const r = savedSurveys[+$('srun').value];
+  if (!r) { $('stable').innerHTML = '<tr><td class="reason">No saved survey runs yet. Put run folders in <code>results/survey/</code>.</td></tr>'; $('scond').replaceChildren(); $('sqsaved').replaceChildren(); return; }
+  const mx = Math.max(.01, ...r.conditions.map(c => c.jsd || 0));
+  $('stable').innerHTML = '<tr><th>Model</th><th class="num">Personas</th><th class="num">Seeds</th><th class="num">Valid</th><th>Distance to Pew (JSD)</th><th class="num">Optimism gap</th></tr>' +
+    r.conditions.map(c => `<tr><td>${esc(c.condition)}</td><td class="num">${c.personas}</td><td class="num">${c.seeds}</td><td class="num">${pct(c.valid)}</td>
+      <td>${c.jsd == null ? '–' : `<span class="jsdbar" style="width:${Math.round(110 * c.jsd / mx)}px"></span>${c.jsd.toFixed(3)}`}</td>
+      <td class="num ${c.optimism_gap > 0 ? 'pos' : c.optimism_gap < 0 ? 'neg' : ''}">${f2(c.optimism_gap)}</td></tr>`).join('') +
+    `<tr><td colspan="6" class="reason">JSD: 0 = same answers as the real workers, 1 = no overlap (all 7 questions, all workers). Optimism gap: agents minus Pew, above 0 means agents are more positive about AI at work.${r.human ? '' : ' No Pew comparison in this folder yet.'}</td></tr>`;
+  const keep = $('scond').value; $('scond').replaceChildren(...r.conditions.map(c => new Option(c.condition, c.condition)));
+  if (r.conditions.some(c => c.condition === keep)) $('scond').value = keep;
+  drawSavedSurveyQs();
+}
+function drawSavedSurveyQs() {
+  const r = savedSurveys[+$('srun').value]; if (!r) return;
+  const c = r.conditions.find(c => c.condition === $('scond').value) || r.conditions[0];
+  drawQuestions($('sqsaved'), c.distribution, r.human, c.condition);
+}
+async function initSurvey() {
+  try { QS = await api('/experiments/survey/questions'); } catch (e) { QS = []; }
+  drawQuestions($('sq'), null, null);
+  loadSavedSurveys();
+}
+
 init();
+initSurvey();
+let t0 = '2'; try { t0 = location.hash === '#exp1' ? '1' : location.hash === '#exp2' ? '2' : (localStorage.getItem('tab') || '2'); } catch (e) {}
+showTab(+t0);
 </script>
 </body>
 </html>

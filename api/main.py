@@ -120,6 +120,107 @@ def survey_answers(rid: str, limit: int = 200) -> list[dict]:
     return run["answers"].drop(columns=["raw"]).head(limit).replace({np.nan: None}).to_dict("records")
 
 
+def _questions() -> list[dict]:
+    return load_questions(resolve(cfg()["survey"]["questions_file"]))
+
+
+def _dist(df: pd.DataFrame, qs: list[dict]) -> dict:
+    """Option shares per question among valid answers: {question_id: {label: share}}."""
+    out: dict = {}
+    d = df[df["valid"].astype(bool)] if len(df) else df
+    for q in qs:
+        a = d[d["question_id"] == q["id"]]["option_label"].astype(str) if len(d) else pd.Series(dtype=str)
+        n = len(a)
+        out[q["id"]] = {o["label"]: (float((a == o["label"]).sum()) / n if n else 0.0) for o in q["options"]}
+    return out
+
+
+def _optimism(dist: dict | None, qs: list[dict]) -> float | None:
+    """Mean over the four feeling items of the expected valence (hopeful/excited +, worried/overwhelmed -)."""
+    if not dist:
+        return None
+    val = {(q["id"], o["label"]): float(o["valence"]) for q in qs if q["id"].startswith("feel_") for o in q["options"]}
+    items = [q["id"] for q in qs if q["id"].startswith("feel_")]
+    tot = [sum(share * val.get((i, lab), 0.0) for lab, share in dist.get(i, {}).items()) for i in items if i in dist]
+    return round(sum(tot) / len(tot), 4) if tot else None
+
+
+def survey_root() -> Path:
+    env = os.environ.get("LABOR_SIM_SURVEY")
+    return Path(env) if env else resolve(cfg()["paths"]["results"]) / "survey"
+
+
+def _human() -> dict | None:
+    """Weighted Pew shares (all workers) from the newest human_distribution.csv written by analyze_survey.py."""
+    files = sorted(survey_root().glob("**/human_distribution.csv"), key=lambda f: f.stat().st_mtime) if survey_root().exists() else []
+    if not files:
+        return None
+    h = pd.read_csv(files[-1], keep_default_na=False)
+    h = h[h["subgroup_var"] == "all"]
+    out: dict = {}
+    for r in h.itertuples():
+        out.setdefault(r.question_id, {})[str(r.option_label)] = float(r.share)
+    return out
+
+
+@app.get("/experiments/survey/questions", tags=["Experiment 1"])
+def survey_questions() -> list[dict]:
+    """The seven Pew questions with their answer options."""
+    return [{"id": q["id"], "text": q["text"], "options": [o["label"] for o in q["options"]]} for q in _questions()]
+
+
+@app.get("/experiments/survey/{rid}", response_model=RunStatus, tags=["Experiment 1"])
+def survey_status(rid: str) -> RunStatus:
+    return _get(rid)["status"]
+
+
+@app.get("/experiments/survey/{rid}/distribution", tags=["Experiment 1"])
+def survey_distribution(rid: str) -> dict:
+    """Answer shares per question so far (read from the run's log while it is still running), next to Pew if known."""
+    run = _get(rid)
+    qs = _questions()
+    if "answers" in run:
+        df = run["answers"]
+    else:
+        log = survey_root() / rid / "answers.jsonl"
+        df = pd.read_json(log, lines=True) if log.exists() and log.stat().st_size else pd.DataFrame(columns=["valid", "question_id", "option_label"])
+    dist, human = _dist(df, qs), _human()
+    return {"answers": int(len(df)), "valid": float(df["valid"].astype(bool).mean()) if len(df) else None,
+            "distribution": dist, "human": human, "optimism": _optimism(dist, qs), "optimism_human": _optimism(human, qs)}
+
+
+@app.get("/results/survey", tags=["Saved results"])
+def saved_surveys() -> list[dict]:
+    """Survey runs on disk (results/survey/*/answers.csv), per model condition, with JSD and optimism gap when analyze_survey.py has been run."""
+    qs, root, out = _questions(), survey_root(), []
+    for f in sorted(root.glob("**/answers.csv")) if root.exists() else []:
+        df = pd.read_csv(f, keep_default_na=False, na_values=[""])
+        if not {"condition", "question_id", "valid"} <= set(df.columns):
+            continue
+        jsd = pd.read_csv(f.parent / "jsd.csv") if (f.parent / "jsd.csv").exists() else None
+        human = None
+        if (f.parent / "human_distribution.csv").exists():
+            h = pd.read_csv(f.parent / "human_distribution.csv", keep_default_na=False)
+            h = h[h["subgroup_var"] == "all"]
+            human = {}
+            for r in h.itertuples():
+                human.setdefault(r.question_id, {})[str(r.option_label)] = float(r.share)
+        conds = []
+        for cond, g in df.groupby("condition"):
+            dist = _dist(g.assign(valid=g["valid"].astype(bool)), qs)
+            j = None
+            if jsd is not None:
+                jj = jsd[(jsd["condition"] == cond) & (jsd["subgroup_var"] == "all")]
+                j = round(float(jj["jsd"].mean()), 4) if len(jj) else None
+            conds.append({"condition": cond, "personas": int(g["persona_id"].nunique()), "seeds": int(g["seed"].nunique()),
+                          "answers": int(len(g)), "valid": round(float(g["valid"].astype(bool).mean()), 4), "jsd": j,
+                          "optimism": _optimism(dist, qs), "optimism_gap": None if human is None else round(_optimism(dist, qs) - _optimism(human, qs), 4),
+                          "distribution": dist})
+        out.append({"name": str(f.parent.relative_to(root)), "source": str(df["source"].iloc[0]) if "source" in df else "",
+                    "conditions": conds, "human": human, "optimism_human": _optimism(human, qs) if human else None})
+    return out
+
+
 # ------------------------------------------------------------------ Experiment 2
 
 def _simulation_job(rid: str, req: SimulationRequest) -> None:

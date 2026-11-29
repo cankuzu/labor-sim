@@ -93,3 +93,17 @@ def test_web_interface_is_served(occ, monkeypatch):
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
     for path in ("/simulations", "/results/compare", "/targets/cps", "/health"):
         assert path in r.text          # the page talks to these endpoints
+
+
+def test_survey_endpoints_for_the_interface(occ, monkeypatch, tmp_path):
+    monkeypatch.setenv("LABOR_SIM_SURVEY", str(tmp_path))
+    c = _client(occ, monkeypatch)
+    qs = c.get("/experiments/survey/questions").json()
+    assert len(qs) == 7 and qs[0]["options"] == ["Yes", "No"]
+    rid = c.post("/experiments/survey", json={"model": "llama-instruct", "n_personas": 4, "synthetic_personas": True}).json()["id"]
+    _wait(c, rid, "/experiments/survey/{}")
+    d = c.get(f"/experiments/survey/{rid}/distribution").json()
+    assert d["answers"] == 28 and abs(sum(d["distribution"]["feel_hopeful"].values()) - 1) < 1e-9
+    assert c.get("/results/survey").status_code == 200
+    html = c.get("/").text
+    assert "/experiments/survey" in html and "/results/survey" in html

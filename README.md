@@ -87,6 +87,11 @@ uvicorn api.main:app --reload                   # web interface: http://localhos
 - compares saved runs with the CPS: put run folders (for example the Colab `labor-sim-results/simulations/`) in
   `results/simulations/`, or start the service with `LABOR_SIM_RESULTS=/path/to/folder`.
 
+The page has two tabs. **Experiment 2** (above) is the labor market simulation. **Experiment 1** runs the seven Pew
+questions for one model and persona sample, fills in the answer shares as the run goes, and lists saved survey runs
+from `results/survey/` (or `LABOR_SIM_SURVEY=/path`) with the distance to Pew and the optimism gap. The Pew
+comparison appears once `scripts/analyze_survey.py` has been run on a folder (it needs the Pew `.sav` file).
+
 A rule-based run takes a few seconds, so it works for a live demo without a GPU. Quarters arrive over the websocket
 (`uvicorn[standard]`); without a websocket library the page falls back to polling.
 
