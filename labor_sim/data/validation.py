@@ -21,6 +21,7 @@ import pandas as pd
 from labor_sim.data.groups import census_groups, occupation_groups
 
 CHATGPT_RELEASE = pd.Timestamp("2022-11-30")
+CPS_COLUMNS = {"YEAR", "MONTH", "CPSIDP", "AGE", "EMPSTAT", "OCC", "WTFINL"}
 EMPLOYED = {10, 12}
 UNEMPLOYED = {20, 21, 22}
 
@@ -102,5 +103,8 @@ def load_cps(raw: Path) -> pd.DataFrame | None:
     for name in ["cps.csv", "cps.csv.gz", "cps.dta"]:
         p = raw / "ipums" / name
         if p.exists():
-            return pd.read_stata(p) if p.suffix == ".dta" else pd.read_csv(p)
+            if p.suffix == ".dta":
+                return pd.read_stata(p)
+            # the extract can be large: read only the columns the targets use
+            return pd.read_csv(p, usecols=lambda c: c.upper() in CPS_COLUMNS)
     return None
