@@ -58,9 +58,10 @@ def ask(client: LLMClient, persona: Persona, q: dict, seed: int, max_retries: in
     raw, answer, reason = "", None, None
     for attempt in range(max_retries + 1):
         s = seed * 1000 + attempt
-        if client.mode == "chat":
+        if client.mode in ("chat", "chatlike"):
             system, user = instruct_prompt(persona, q)
-            raw = _safe(client.generate, user, system=system, seed=s, schema=ANSWER_SCHEMA)
+            raw = _safe(client.generate, user, system=system, seed=s,
+                        schema=ANSWER_SCHEMA if client.mode == "chat" else None)
             obj = parse_json(raw) or {}
             a = str(obj.get("answer", "")).strip().upper()[:1]
             answer, reason = (a if a in valid else None), obj.get("reason")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Experiment 2 on ONE GPU machine, three seeds at the same time.
+# Experiment 2 on ONE GPU machine, several seeds at the same time (SEEDS="1 2 3 4").
 #   OUT=/content/drive/MyDrive/labor-sim-results/simulations bash scripts/run_exp2_parallel.sh
 #
 # Models run one after another; for each model the three seeds run as three processes at once,
@@ -11,6 +11,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT="${OUT:?set OUT to the results folder}"
 SEEDS="${SEEDS:-1 2 3}"
+EXPOSURE="${EXPOSURE:-}"      # empty = config default (eloundou); anthropic | microsoft | aioe for the sensitivity runs
+# PROMPT_VARIANT=b|c in the environment selects another prompt wording (run folders get a _pb / _pc tag)
 MODELS="${MODELS_KEYS:-llama-instruct llama-base mistral-instruct mistral-base qwen-instruct}"
 LOGS="${LOGS:-/content/logs}"
 mkdir -p "$LOGS" "$OUT"
@@ -23,7 +25,7 @@ for _ in $(seq 30); do curl -s localhost:11434/api/version >/dev/null && break; 
 for m in $MODELS; do
   echo "$(date +%H:%M:%S) $m: seeds $SEEDS" >> "$LOGS/progress.log"
   for s in $SEEDS; do
-    python scripts/run_simulation.py --policy llm --models "$m" --seeds "$s" --out-root "$OUT" \
+    python scripts/run_simulation.py --policy llm --models "$m" --seeds "$s" --out-root "$OUT" ${EXPOSURE:+--exposure "$EXPOSURE"} \
       > "$LOGS/${m}_s${s}.log" 2>&1 &
   done
   wait

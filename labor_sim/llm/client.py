@@ -3,6 +3,9 @@
 OllamaClient  talks to an Ollama server (on your PC, Colab or Kaggle).
               mode="chat"       -> instruct models, /api/chat with a system prompt
               mode="completion" -> base models, /api/generate with raw=True (no chat template)
+              mode="chatlike"   -> /api/generate with raw=True, but the prompt is a System/User/Assistant
+                                   transcript, so a base model gets the instruct models' task wording and
+                                   an instruct model can be run without its chat template (format ablation)
 MockClient    deterministic fake answers for tests and dry runs; `optimism` shifts
               its answers so the analysis pipeline can be checked end to end.
 
@@ -57,6 +60,8 @@ class OllamaClient:
             r = self._http.post("/api/chat", json=body)
             r.raise_for_status()
             return r.json()["message"]["content"]
+        if self.mode == "chatlike":
+            prompt = (f"### System\n{system}\n\n" if system else "") + f"### User\n{prompt}\n\n### Assistant\n"
         # base model: plain text continuation, no chat template
         body = {"model": self.tag, "prompt": prompt, "raw": True, "stream": False, "options": options}
         r = self._http.post("/api/generate", json=body)

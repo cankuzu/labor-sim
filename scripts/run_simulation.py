@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -43,6 +44,7 @@ def main(argv=None) -> int:
     ap.add_argument("--backend", choices=["mock", "ollama"])
     ap.add_argument("--workers", type=int)
     ap.add_argument("--exposure", choices=["anthropic", "eloundou", "microsoft", "aioe"])
+    ap.add_argument("--employed-every", type=int, help="ask LLM for employed workers every N quarters (default: config)")
     ap.add_argument("--seeds", type=int, nargs="+", default=[1])
     a = ap.parse_args(argv)
 
@@ -55,13 +57,17 @@ def main(argv=None) -> int:
             sc.n_workers = a.workers
         if a.exposure:
             sc.exposure_source = a.exposure
+        if a.employed_every:
+            sc.llm_employed_every = a.employed_every
+        sc.prompt_variant = os.environ.get("PROMPT_VARIANT", "a").lower()
         if f"pctl_{sc.exposure_source}" not in occ:
             print(f"exposure '{sc.exposure_source}' not available yet; falling back to 'eloundou'")
             sc.exposure_source = "eloundou"
         rng = random.Random(seed)
         tag = model
         if a.out_root:
-            run_id = f"{tag}_{sc.exposure_source}_n{sc.n_workers}_s{seed}"
+            vtag = "" if sc.prompt_variant == "a" else f"_p{sc.prompt_variant}"   # wording check runs keep their own folders
+            run_id = f"{tag}{vtag}_{sc.exposure_source}_n{sc.n_workers}_s{seed}"
             out = a.out_root / run_id
             done = out / "summary.json"
             if done.exists() and json.loads(done.read_text()).get("status") == "finished":

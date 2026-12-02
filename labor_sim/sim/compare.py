@@ -14,7 +14,7 @@ import pandas as pd
 
 START, POST = "2022Q4", ("2025Q1", "2025Q2", "2025Q3", "2025Q4")
 # run folders: <model>_<exposure>_n<workers>_s<seed>, or <time>_<policy>_<exposure>_s<seed> (older runs)
-RUN_NAME = re.compile(r"^(?:\d{8}-\d{6}_)?(?P<policy>[^_]+)_(?P<exposure>.+?)(?:_n\d+)?_s(?P<seed>\d+)$")
+RUN_NAME = re.compile(r"^(?:\d{8}-\d{6}_)?(?P<policy>[^_]+?)(?:_p[bc])?_(?P<exposure>.+?)(?:_n\d+)?_s(?P<seed>\d+)$")
 
 
 def did_series(m: pd.DataFrame, rate: str = "employment_rate", q: str = "exposure_quintile") -> pd.Series:

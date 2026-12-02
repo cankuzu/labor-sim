@@ -47,10 +47,10 @@ def quarters(start: str, end: str) -> list[str]:
 
 @dataclass
 class SimConfig:
-    n_workers: int = 500
+    n_workers: int = 2000
     start_quarter: str = "2022Q4"
     end_quarter: str = "2025Q4"
-    exposure_source: str = "eloundou"
+    exposure_source: str = "eloundou"   # tie-free measure; "anthropic" has ties and is kept as a sensitivity check
     seed: int = 1
     quarterly_separation_rate: float = 0.035
     quarterly_entry_rate: float = 0.012
@@ -64,8 +64,10 @@ class SimConfig:
     default_automation_share: float = 0.43
     bass_innovation: float = 0.04
     bass_imitation: float = 0.40
-    llm_worker_decisions_every: int = 1
+    llm_worker_decisions_every: int = 1   # ask LLM workers every N quarters (all workers)
+    llm_employed_every: int = 1           # employed workers are asked every N quarters; unemployed every quarter
     initial_unemployment: float = 0.04
+    prompt_variant: str = "a"            # LLM prompt wording (a = main results, b and c = robustness check)
 
     @classmethod
     def from_dict(cls, d: dict) -> "SimConfig":
@@ -101,6 +103,7 @@ class Simulation:
         self.employers: dict[str, Employer] = {}
         self.workers: list[Worker] = []
         self._next_id = 0
+        self.worker_log: list[dict] = []     # one row per worker decision: who decided, what, valid, LLM or rule
         self._init_population()
         self.result = SimResult(run_id, asdict(cfg), getattr(self.policy, "name", "rule"))
 
@@ -258,19 +261,26 @@ class Simulation:
         ask_llm = t % max(1, c.llm_worker_decisions_every) == 0
         searching: list[Worker] = []
         current = list(self.workers)
-        batch = None
-        if ask_llm and hasattr(self.policy, "workers_batch"):
-            # LLM workers decide on this quarter's state; requests can run concurrently
-            batch = self.policy.workers_batch([(w, caps[w.cell], self.employers[w.cell].adopted_ai, q)
-                                               for w in current])
-        for i, w in enumerate(current):
+        # which workers the LLM is asked: everyone, or unemployed workers every quarter and employed ones every
+        # `llm_employed_every` quarters (the others take the rule decision, which is logged as source "rule")
+        emp_turn = t % max(1, c.llm_employed_every) == 0
+        asked = [w for w in current if ask_llm and (not w.employed or emp_turn)] if hasattr(self.policy, "workers_batch") else []
+        batch = (self.policy.workers_batch([(w, caps[w.cell], self.employers[w.cell].adopted_ai, q) for w in asked])
+                 if asked else [])
+        bmap = {w.wid: d for w, d in zip(asked, batch)}
+        for w in current:
             e = self.employers[w.cell]
-            if batch is not None:
-                wd = batch[i]
-            elif ask_llm or not hasattr(self.policy, "client"):
-                wd = self.policy.worker(w, caps[w.cell], e.adopted_ai, q)
+            if w.wid in bmap:
+                wd, src = bmap[w.wid], "llm"
+            elif ask_llm and not hasattr(self.policy, "client"):
+                wd, src = self.policy.worker(w, caps[w.cell], e.adopted_ai, q), "rule"
+            elif hasattr(self.policy, "client"):
+                wd, src = RulePolicy.worker(self.policy, w, caps[w.cell], e.adopted_ai, q), "rule"
             else:
-                wd = RulePolicy.worker(self.policy, w, caps[w.cell], e.adopted_ai, q)
+                wd, src = self.policy.worker(w, caps[w.cell], e.adopted_ai, q), "rule"
+            self.worker_log.append({"round": t, "quarter": q, "wid": w.wid, "employed": w.employed,
+                                    "age_group": w.age_group(c.young_age_max), "quintile": e.quintile, "cell": w.cell,
+                                    "action": wd.action, "valid": wd.valid, "source": src})
             if not w.employed:
                 funnel[w.cell]["u_" + wd.action] += 1       # unemployed workers' choice, in the cell they were in
             if wd.action == "adopt_ai":
@@ -378,6 +388,9 @@ class Simulation:
             raise
         finally:
             self.result.finished = time.time()
+            if self.out_dir and self.worker_log:
+                self.out_dir.mkdir(parents=True, exist_ok=True)
+                pd.DataFrame(self.worker_log).to_csv(self.out_dir / "worker_decisions.csv", index=False)
             if self.out_dir:
                 (self.out_dir / "summary.json").write_text(json.dumps(
                     {k: v for k, v in asdict(self.result).items() if k != "rounds"} | {"n_rounds": len(self.result.rounds)},

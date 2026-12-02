@@ -80,8 +80,8 @@ def test_saved_results(tmp_path, monkeypatch):
     monkeypatch.setenv("LABOR_SIM_RESULTS", str(tmp_path))
     c = TestClient(main.app)
     runs = c.get("/results/simulations").json()
-    assert {r["run"] for r in runs} == {"rule_anthropic_n500_s1", "rule_anthropic_n500_s2"}
-    one = c.get("/results/simulations/rule_anthropic_n500_s1").json()
+    assert {r["run"] for r in runs} == {"rule_eloundou_n2000_s1", "rule_eloundou_n2000_s2"}
+    one = c.get("/results/simulations/rule_eloundou_n2000_s1").json()
     assert len(one["employment_by_quarter"]) == 13 and "hire" in one["decisions_per_cell_quarter"]
     assert c.get("/results/compare").json()["groups"][0]["runs"] == 2
     assert c.get("/results/simulations/not_a_run").status_code == 404

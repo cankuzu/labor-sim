@@ -318,3 +318,42 @@ def test_hiring_funnel_is_logged_and_consistent(occ):
     assert (c["u_search"] + c["u_upskill"] + c["u_switch_occupation"] == c["unemployed"]).all()
     assert (c["filled"] <= c["pool"]).all() and (c["filled"] <= c["hire"].fillna(0)).all()
     assert c["filled"].sum() > 0
+
+
+def test_survey_nulls_and_spread(tmp_path):
+    """null answerers, subgroup sizes and the spread ratio run end to end on synthetic Pew-like data."""
+    import importlib.util
+    from pathlib import Path
+    import numpy as np
+    import pandas as pd
+    from labor_sim.survey import personas as P
+    from labor_sim.survey.runner import load_questions, run_survey
+    from labor_sim.llm.client import MockClient
+    root = Path(__file__).parent.parent
+    spec = importlib.util.spec_from_file_location("sn", root / "scripts" / "survey_nulls.py")
+    sn = importlib.util.module_from_spec(spec); spec.loader.exec_module(sn)
+    qs = load_questions(root / "labor_sim" / "survey" / "questions.yaml")
+    rng = np.random.default_rng(1)
+    n = 600
+    df = pd.DataFrame({P.PEW_COLUMNS["age"]: rng.choice(["18-29", "30-49", "50-64"], n),
+                       P.PEW_COLUMNS["gender"]: "A man", P.PEW_COLUMNS["education"]: rng.choice(["HS", "College", "Postgraduate"], n),
+                       P.PEW_COLUMNS["income"]: "x", P.PEW_COLUMNS["occupation_group"]: rng.choice(["Retail", "Tech", "Health"], n),
+                       P.PEW_COLUMNS["weight"]: rng.uniform(0.5, 2, n)})
+    for q in qs:
+        df[q["pew_var"]] = rng.choice([o["label"] for o in q["options"]], n)
+    df = df.assign(all="all", age_group=df[P.PEW_COLUMNS["age"]], education=df[P.PEW_COLUMNS["education"]],
+                   occupation_group=df[P.PEW_COLUMNS["occupation_group"]])
+    human = sn.AN.human_table(df, qs)
+    nulls = sn.null_jsd(human, 1500, np.random.default_rng(0))
+    allw = nulls[nulls["subgroup_var"] == "all"]
+    assert (allw["marginal_expected"] < 1e-9).all() and (allw["marginal_sampled"] < 0.15).all()   # persona-blind answerer = Pew overall + noise
+    sizes = sn.subgroup_sizes(df, None)
+    assert sizes["pew_respondents"].sum() == 3 * n
+    pers = P.synthetic(40, 1)
+    ans = run_survey(MockClient(name="m"), pers, qs[:2], 1).assign(all="all")
+    ans["occupation_group"] = ans["occupation_group"].map(lambda v: "Tech" if len(str(v)) % 2 else "Retail")
+    ans["education"] = ans["education"].map(lambda v: "HS" if len(str(v)) % 2 else "College")
+    val = sn.M.valence_map(qs)
+    sz = sizes.assign(pew_respondents=100)
+    r = sn.spread_ratio_ci(ans, human, val, sz, "education", 30, 5, np.random.default_rng(0))
+    assert {"spread_ratio", "lo", "hi"} <= set(r.columns)

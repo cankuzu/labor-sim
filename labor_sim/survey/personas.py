@@ -21,12 +21,17 @@ class Persona:
     income: str
     occupation_group: str
     source: str = "pew"
+    detail: str = "full"      # full = 5 profile fields | minimal = age and gender only | none = no profile at all
 
     @property
     def age_group(self) -> str:
         return "18-29" if self.age < 30 else "30-49" if self.age < 50 else "50-64" if self.age < 65 else "65+"
 
     def backstory(self) -> str:
+        if self.detail == "none":
+            return "I am an adult who works in the United States."
+        if self.detail == "minimal":
+            return f"I am a {self.age}-year-old {self.gender.lower()} living in the United States, and I work."
         return (f"I am a {self.age}-year-old {self.gender.lower()} living in the United States. "
                 f"My highest level of education is {self.education.lower()}, my yearly household income is "
                 f"{self.income.lower()}, and I work in {_field(self.occupation_group)}.")
@@ -77,7 +82,8 @@ def pew_eligible(df: pd.DataFrame, columns: dict | None = None) -> pd.DataFrame:
     return df[keep]
 
 
-def from_pew(df: pd.DataFrame, n: int, seed: int = 0, columns: dict | None = None) -> list[Persona]:
+def from_pew(df: pd.DataFrame, n: int, seed: int = 0, columns: dict | None = None,
+             detail: str = "full") -> list[Persona]:
     """Draw n respondents with probability proportional to WEIGHT_W157 and copy their profile.
     Pew only gives an age bracket, so the exact age is drawn uniformly within it."""
     cols = columns or PEW_COLUMNS
@@ -90,16 +96,16 @@ def from_pew(df: pd.DataFrame, n: int, seed: int = 0, columns: dict | None = Non
         lo, hi = AGE_RANGES.get(str(r[cols["age"]]), (30, 49))
         gender = GENDER_WORDS.get(str(r[cols["gender"]]), str(r[cols["gender"]]))
         out.append(Persona(f"pew-{seed}-{i}", int(rng.integers(lo, hi + 1)), gender, str(r[cols["education"]]),
-                           str(r[cols["income"]]), str(r[cols["occupation_group"]])))
+                           str(r[cols["income"]]), str(r[cols["occupation_group"]]), detail=detail))
     return out
 
 
-def synthetic(n: int, seed: int = 0) -> list[Persona]:
+def synthetic(n: int, seed: int = 0, detail: str = "full") -> list[Persona]:
     rng = np.random.default_rng(seed)
     educ = ["High school or less", "Some college", "Bachelor's degree", "Postgraduate degree"]
     inc = ["Under $50,000", "$50,000 to $99,999", "$100,000 or more"]
     occ = ["Office and administrative support", "Computer and mathematical work", "Healthcare",
            "Sales", "Education", "Production and manufacturing", "Business and financial operations"]
     return [Persona(f"syn-{seed}-{i}", int(rng.integers(18, 65)), str(rng.choice(["Woman", "Man"])),
-                    str(rng.choice(educ)), str(rng.choice(inc)), str(rng.choice(occ)), source="synthetic")
+                    str(rng.choice(educ)), str(rng.choice(inc)), str(rng.choice(occ)), source="synthetic", detail=detail)
             for i in range(n)]

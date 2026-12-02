@@ -38,6 +38,9 @@ def main(argv=None) -> int:
     ap.add_argument("--synthetic", action="store_true", help="use synthetic personas (dry runs only)")
     ap.add_argument("--out", type=Path, help="output folder (default results/survey/<timestamp>)")
     ap.add_argument("--resume", action="store_true", help="skip answers already in <out>/answers.jsonl")
+    ap.add_argument("--detail", choices=["full", "minimal", "none"], default="full",
+                    help="persona detail: full (default), minimal (age, gender) or none (persona ablation); the "
+                         "demographics stay in the output so answers can still be grouped")
     ap.add_argument("--no-shuffle", action="store_true", help="show options in Pew order (default: shuffled)")
     a = ap.parse_args(argv)
 
@@ -63,15 +66,16 @@ def main(argv=None) -> int:
     shuffle = not a.no_shuffle and cfg["survey"].get("shuffle_options", True)
     frames = []
     for seed in seeds:
-        personas = P.synthetic(n, seed) if a.synthetic else P.from_pew(pew, n, seed)
+        personas = P.synthetic(n, seed, a.detail) if a.synthetic else P.from_pew(pew, n, seed, detail=a.detail)
         for key in a.models:
             client = make_client(key, cfg)
-            todo = sum((key, seed, p.persona_id, q["id"]) not in done for p in personas for q in questions)
+            cond = key if a.detail == "full" else f"{key}+{a.detail}"   # persona ablations are their own condition
+            todo = sum((cond, seed, p.persona_id, q["id"]) not in done for p in personas for q in questions)
             print(f"seed {seed} | {key} ({client.mode}) | {n} personas x {len(questions)} questions | {todo} to ask",
                   flush=True)
             if todo:
                 client.generate("Hello", seed=0, max_tokens=1)  # load the model before sending parallel requests
-            frames.append(run_survey(client, personas, questions, seed, log_path=out / "answers.jsonl", condition=key,
+            frames.append(run_survey(client, personas, questions, seed, log_path=out / "answers.jsonl", condition=cond,
                                      max_retries=cfg["llm"]["max_retries"],
                                      parallel=a.parallel or cfg["llm"].get("parallel_requests", 1),
                                      shuffle=shuffle, done=done))

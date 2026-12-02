@@ -10,6 +10,7 @@ Both return the same structures so the engine does not care which one runs.
 from __future__ import annotations
 
 import math
+import os
 import random
 from dataclasses import dataclass
 
@@ -96,11 +97,27 @@ class RulePolicy:
 
 # --------------------------------------------------------------------------- LLM
 
-EMPLOYER_SYSTEM = ("You are the hiring manager for a group of US employers. Each quarter you decide what to "
-                   "do with open positions and current staff. Decide as a real employer would, given costs, "
-                   "risks and what you know about AI tools. Reply only with JSON.")
-WORKER_SYSTEM = ("You are a US worker making a career decision this quarter. Decide as this person "
-                 "realistically would, given their age, situation and what they know about AI. Reply only with JSON.")
+_EMPLOYER_SYSTEMS = {
+    "a": ("You are the hiring manager for a group of US employers. Each quarter you decide what to "
+          "do with open positions and current staff. Decide as a real employer would, given costs, "
+          "risks and what you know about AI tools. Reply only with JSON."),
+    "b": ("Act as the person who decides hiring for a set of US employers. Every quarter you choose what to do "
+          "about vacancies and staffing. Choose as an employer actually would, considering cost, risk and AI tools. "
+          "Answer with JSON only."),
+    "c": ("You make staffing decisions for a group of US firms each quarter: hire, wait, or use AI instead of "
+          "hiring, and whether to let people go. Be realistic. Output JSON only."),
+}
+_WORKER_SYSTEMS = {
+    "a": ("You are a US worker making a career decision this quarter. Decide as this person "
+          "realistically would, given their age, situation and what they know about AI. Reply only with JSON."),
+    "b": ("Play a US worker who has to decide what to do about their career this quarter. Choose what this person "
+          "would actually do, given their age, situation and knowledge of AI. Answer with JSON only."),
+    "c": ("You are a worker in the United States choosing your next career step this quarter. Be realistic about "
+          "this person's age, circumstances and what AI means for their job. Output JSON only."),
+}
+VARIANT = os.environ.get("PROMPT_VARIANT", "a").lower()   # wording check: a (main results), b, c
+EMPLOYER_SYSTEM = _EMPLOYER_SYSTEMS.get(VARIANT, _EMPLOYER_SYSTEMS["a"])
+WORKER_SYSTEM = _WORKER_SYSTEMS.get(VARIANT, _WORKER_SYSTEMS["a"])
 
 
 class LLMPolicy(RulePolicy):
@@ -117,7 +134,7 @@ class LLMPolicy(RulePolicy):
         raw = ""
         for attempt in range(self.max_retries + 1):
             try:
-                if self.client.mode == "chat":
+                if self.client.mode in ("chat", "chatlike"):
                     raw = self.client.generate(prompt, system=system, seed=seed * 10 + attempt)
                 else:  # base model: put the instructions in the document and let it continue the JSON
                     raw = "{" + self.client.generate(f"{system}\n\n{prompt}\nAnswer:\n{{", seed=seed * 10 + attempt)

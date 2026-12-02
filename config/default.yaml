@@ -30,6 +30,12 @@ llm:
     # instruct model only. The second base/instruct pair is Mistral 7B v0.2 (both tags exist).
     mistral-instruct: {tag: "mistral:7b-instruct-v0.2-q4_K_M", mode: chat}
     mistral-base:     {tag: "mistral:7b-text-v0.2-q4_K_M",     mode: completion}
+    # Format ablation (same weights, other prompt format): base models with the instruct wording as a
+    # System/User/Assistant transcript, instruct models without their chat template.
+    llama-base-chatlike:      {tag: "llama3.1:8b-text-q4_K_M",           mode: chatlike}
+    mistral-base-chatlike:    {tag: "mistral:7b-text-v0.2-q4_K_M",       mode: chatlike}
+    llama-instruct-rawtext:   {tag: "llama3.1:8b-instruct-q4_K_M",       mode: chatlike}
+    mistral-instruct-rawtext: {tag: "mistral:7b-instruct-v0.2-q4_K_M",   mode: chatlike}
 
 # ---------------------------------------------------------------------------
 # Experiment 1: survey simulation
@@ -46,10 +52,10 @@ survey:
 # Numbers marked (calibration) come from the reviewed studies; see README.
 # ---------------------------------------------------------------------------
 simulation:
-  n_workers: 500
+  n_workers: 2000                  # 500 was too small: young cells had ~40 workers and the rule baseline drifted (see results/exp2)
   start_quarter: "2022Q4"
   end_quarter: "2025Q4"
-  exposure_source: anthropic       # anthropic (observed exposure, main) | eloundou | microsoft | aioe
+  exposure_source: eloundou        # eloundou (main, no ties) | anthropic (ties; sensitivity) | microsoft | aioe
   seed: 1
   quarterly_separation_rate: 0.035  # baseline churn per quarter
   quarterly_entry_rate: 0.012       # new 22-year-old entrants per quarter, share of workforce
@@ -64,3 +70,4 @@ simulation:
   bass_innovation: 0.04             # rule baseline: Bass diffusion p per quarter (Upreti & Sridhar 2024)
   bass_imitation: 0.40              # rule baseline: Bass diffusion q per quarter
   llm_worker_decisions_every: 1     # ask worker agents every N quarters (raise to save GPU time)
+  llm_employed_every: 4             # employed workers are asked every 4th quarter, unemployed workers every quarter (GPU time)
