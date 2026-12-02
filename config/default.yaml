@@ -36,6 +36,14 @@ llm:
     mistral-base-chatlike:    {tag: "mistral:7b-text-v0.2-q4_K_M",       mode: chatlike}
     llama-instruct-rawtext:   {tag: "llama3.1:8b-instruct-q4_K_M",       mode: chatlike}
     mistral-instruct-rawtext: {tag: "mistral:7b-instruct-v0.2-q4_K_M",   mode: chatlike}
+    # Precision and size check (referee point 7): the same pairs without 4-bit quantisation, and a 70B pair.
+    # Needs a 40-80 GB GPU (A100 80 GB or G4). Tags checked against the Ollama library; confirm with `ollama pull`.
+    llama-instruct-fp16:   {tag: "llama3.1:8b-instruct-fp16",           mode: chat}
+    llama-base-fp16:       {tag: "llama3.1:8b-text-fp16",               mode: completion}
+    mistral-instruct-fp16: {tag: "mistral:7b-instruct-v0.2-fp16",       mode: chat}
+    mistral-base-fp16:     {tag: "mistral:7b-text-v0.2-fp16",           mode: completion}
+    llama70b-instruct:     {tag: "llama3.1:70b-instruct-q4_K_M",        mode: chat}
+    llama70b-base:         {tag: "llama3.1:70b-text-q4_K_M",            mode: completion}
 
 # ---------------------------------------------------------------------------
 # Experiment 1: survey simulation

@@ -34,6 +34,12 @@ from labor_sim.sim.compare import did_series, employment_level, summarise  # noq
 
 NAME = re.compile(r"^(?P<model>.+?)(?:_p(?P<variant>[bc]))?_(?P<exposure>eloundou|anthropic|microsoft|aioe)_n(?P<n>\d+)_s(?P<seed>\d+)$")
 FAMILY = {"llama": ("llama-base", "llama-instruct"), "mistral": ("mistral-base", "mistral-instruct")}
+# other base/instruct sets (select with --pairs): 4-bit is the main design
+PAIR_SETS = {
+    "q4": dict(FAMILY),
+    "fp16": {"llama": ("llama-base-fp16", "llama-instruct-fp16"), "mistral": ("mistral-base-fp16", "mistral-instruct-fp16")},
+    "70b": {"llama70b": ("llama70b-base", "llama70b-instruct")},
+}
 
 
 def load_runs(root: Path) -> pd.DataFrame:
@@ -106,7 +112,7 @@ def paired_tests(runs: pd.DataFrame, metric: str, rng: np.random.Generator) -> p
                      "positive_seeds": int((d > 0).sum()), **{k: v for k, v in interval(d.to_numpy(), rng).items()
                                                                if k in ("boot_lo", "boot_hi")},
                      "perm_p": sign_flip_p(d.to_numpy(), rng)})
-    if len(per_seed) == 2:
+    if len(per_seed) >= 2:
         both = pd.concat(per_seed, axis=1).dropna()
         d = both.mean(axis=1)                        # one number per seed: independent units
         rows.append({"family": "both (mean per seed)", "metric": metric, "seeds": len(d), "diff_mean": d.mean(),
@@ -122,8 +128,10 @@ def mixed_model(runs: pd.DataFrame, metric: str) -> dict | None:
     except ImportError:
         return None
     d = runs[runs["model"].isin([m for pair in FAMILY.values() for m in pair])].copy()
-    d["tuned"] = d["model"].str.endswith("instruct").astype(int)
-    d["family"] = np.where(d["model"].str.startswith("llama"), "llama", "mistral")
+    d["tuned"] = d["model"].isin([pair[1] for pair in FAMILY.values()]).astype(int)
+    d["family"] = d["model"].map({m: f for f, pair in FAMILY.items() for m in pair})
+    if d["family"].nunique() < 2:
+        d["family"] = "x"
     d = d.dropna(subset=[metric])
     if d["seed"].nunique() < 3:
         return None
@@ -138,7 +146,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("results/exp2_rerun"))
     ap.add_argument("--exposure", default="eloundou")
     ap.add_argument("--variant", default="a", help="prompt wording: a (main), b, c")
+    ap.add_argument("--pairs", default="q4", choices=sorted(PAIR_SETS), help="base/instruct set: q4 (main), fp16, 70b")
     a = ap.parse_args(argv)
+    FAMILY.clear()
+    FAMILY.update(PAIR_SETS[a.pairs])
     a.out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
 
@@ -158,7 +169,7 @@ def main(argv=None) -> int:
 
     tests = pd.concat([paired_tests(sel, m, rng) for m in ("emp_end", "emp_drop", "change", "hires_filled")], ignore_index=True)
     tests.to_csv(a.out / "base_vs_instruct.csv", index=False)
-    mm = [r for r in (mixed_model(sel, m) for m in ("emp_end", "emp_drop", "change")) if r]
+    mm = [r for r in (mixed_model(sel, m) for m in ("emp_end", "emp_drop", "change")) if r]  # needs >= 3 seeds
     if mm:
         pd.DataFrame(mm).to_csv(a.out / "mixed_model.csv", index=False)
 
