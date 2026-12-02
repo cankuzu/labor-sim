@@ -19,7 +19,11 @@ mkdir -p "$LOGS" "$OUT"
 
 n=$(echo $SEEDS | wc -w)
 pkill -x ollama 2>/dev/null; sleep 2
-OLLAMA_NUM_PARALLEL=$((8 * n)) OLLAMA_MAX_LOADED_MODELS=1 setsid nohup ollama serve >/tmp/ollama.log 2>&1 < /dev/null &
+# Context per request. Without this, recent Ollama versions pick a very large default on 48 GB+ GPUs
+# (256k tokens x parallel slots), the KV cache no longer fits in GPU memory, the model runs from host RAM
+# and nothing finishes (seen on an A100 80 GB: GPU 0 %, 58 GB host RAM, no quarter done in 90 minutes).
+CTX="${CTX:-4096}"
+OLLAMA_CONTEXT_LENGTH=$CTX OLLAMA_FLASH_ATTENTION=1 OLLAMA_NUM_PARALLEL=$((8 * n)) OLLAMA_MAX_LOADED_MODELS=1 setsid nohup ollama serve >/tmp/ollama.log 2>&1 < /dev/null &
 for _ in $(seq 30); do curl -s localhost:11434/api/version >/dev/null && break; sleep 1; done
 
 for m in $MODELS; do
